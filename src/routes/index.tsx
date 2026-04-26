@@ -11,6 +11,7 @@ import { LandmarkPickerDialog } from "@/components/LandmarkPickerDialog";
 import { CalibrationDialog } from "@/components/CalibrationDialog";
 import {
   INITIAL_MAPPINGS,
+  LANDMARKS,
   type Mapping,
   type LandmarkId,
   type Landmark,
