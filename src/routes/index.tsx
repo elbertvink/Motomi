@@ -162,25 +162,14 @@ function Index() {
             <SkeletonStage
               groups={activeGroups}
               highlight={highlightedSources}
-              badge={
-                highlightedSources.length > 0
-                  ? (() => {
-                      const id = highlightedSources[0];
-                      const lm =
-                        require("@/lib/mock-data").LANDMARKS.find(
-                          (l: Landmark) => l.id === id,
-                        );
-                      return lm
-                        ? {
-                            x: lm.x,
-                            y: lm.y,
-                            label: lm.label,
-                            sublabel: "CC " + (mappings.find((m) => m.source === id)?.midiCC ?? 1),
-                          }
-                        : null;
-                    })()
-                  : null
-              }
+              badge={(() => {
+                const id = highlightedSources[0];
+                if (!id) return null;
+                const lm = LANDMARKS.find((l) => l.id === id);
+                if (!lm) return null;
+                const cc = mappings.find((m) => m.source === id)?.midiCC ?? 1;
+                return { x: lm.x, y: lm.y, label: lm.label, sublabel: `CC ${cc}` };
+              })()}
             />
             <LiveValueTable />
           </div>
