@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { Camera, Cable } from "lucide-react";
 import {
   Select,
@@ -8,61 +7,86 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-
-const WEBCAMS = [
-  "HD Pro Webcam C920",
-  "FaceTime HD Camera",
-  "Razer Kiyo Pro",
-  "OBS Virtual Camera",
-];
-
-const MIDI_DEVICES = [
-  "IAC Driver Bus 1",
-  "IAC Driver Bus 2",
-  "loopMIDI Port",
-  "Ableton Live (Internal)",
-];
+import type { DeviceInfo } from "@/lib/runtime-types";
 
 interface SettingsPanelProps {
+  webcams: DeviceInfo[];
+  selectedWebcamId: string | null;
+  onWebcamChange: (id: string) => void;
+  midiOutputs: DeviceInfo[];
+  selectedMidiOutputId: string | null;
+  onMidiOutputChange: (id: string) => void;
+  midiChannel: number;
+  onMidiChannelChange: (channel: number) => void;
   tracking: { face: boolean; hands: boolean; body: boolean };
   setTracking: (t: { face: boolean; hands: boolean; body: boolean }) => void;
+  running: boolean;
+  fps: number;
+  latencyMs: number;
+  midiConnected: boolean;
 }
 
-export function SettingsPanel({ tracking, setTracking }: SettingsPanelProps) {
-  const [webcam, setWebcam] = useState(WEBCAMS[0]);
-  const [midi, setMidi] = useState(MIDI_DEVICES[0]);
-  const [channel, setChannel] = useState("1");
+export function SettingsPanel({
+  webcams,
+  selectedWebcamId,
+  onWebcamChange,
+  midiOutputs,
+  selectedMidiOutputId,
+  onMidiOutputChange,
+  midiChannel,
+  onMidiChannelChange,
+  tracking,
+  setTracking,
+  running,
+  fps,
+  latencyMs,
+  midiConnected,
+}: SettingsPanelProps) {
+  const webcamValue = selectedWebcamId ?? undefined;
+  const midiValue = selectedMidiOutputId ?? undefined;
 
   return (
     <div className="space-y-5">
       <Section icon={<Camera className="h-3.5 w-3.5" />} title="Webcam Source">
-        <Select value={webcam} onValueChange={setWebcam}>
-          <SelectTrigger className="h-10 bg-input">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {WEBCAMS.map((w) => (
-              <SelectItem key={w} value={w}>
-                {w}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {webcams.length > 0 ? (
+          <Select value={webcamValue} onValueChange={onWebcamChange}>
+            <SelectTrigger className="h-10 bg-input">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {webcams.map((w) => (
+                <SelectItem key={w.id} value={w.id}>
+                  {w.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <div className="h-10 rounded-md border border-border bg-input px-3 text-sm text-muted-foreground flex items-center">
+            No webcam detected
+          </div>
+        )}
       </Section>
 
       <Section icon={<Cable className="h-3.5 w-3.5" />} title="MIDI Output Device">
-        <Select value={midi} onValueChange={setMidi}>
-          <SelectTrigger className="h-10 bg-input">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {MIDI_DEVICES.map((d) => (
-              <SelectItem key={d} value={d}>
-                {d}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {midiOutputs.length > 0 ? (
+          <Select value={midiValue} onValueChange={onMidiOutputChange}>
+            <SelectTrigger className="h-10 bg-input">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {midiOutputs.map((d) => (
+                <SelectItem key={d.id} value={d.id}>
+                  {d.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : (
+          <div className="h-10 rounded-md border border-border bg-input px-3 text-sm text-muted-foreground flex items-center">
+            No MIDI output detected
+          </div>
+        )}
       </Section>
 
       <div className="rounded-xl border border-border bg-card p-4">
@@ -90,7 +114,7 @@ export function SettingsPanel({ tracking, setTracking }: SettingsPanelProps) {
           <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
             MIDI channel
           </div>
-          <Select value={channel} onValueChange={setChannel}>
+          <Select value={String(midiChannel)} onValueChange={(v) => onMidiChannelChange(Number(v))}>
             <SelectTrigger className="h-9 w-24 bg-input font-mono text-xs">
               <SelectValue />
             </SelectTrigger>
@@ -110,8 +134,14 @@ export function SettingsPanel({ tracking, setTracking }: SettingsPanelProps) {
           Status
         </div>
         <div className="mt-2 flex items-center gap-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse-dot" />
-          <span>Connected · 60fps · 4ms latency</span>
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${running ? "bg-success animate-pulse-dot" : "bg-muted-foreground"}`}
+          />
+          <span>
+            {running ? "Tracking on" : "Stopped"} · MIDI{" "}
+            {midiConnected ? "connected" : "disconnected"} · {Math.round(fps)}fps ·{" "}
+            {Math.round(latencyMs)}ms latency
+          </span>
         </div>
       </div>
     </div>

@@ -1,6 +1,12 @@
-import { LIVE_VALUES, landmarkLabel } from "@/lib/mock-data";
+import { landmarkLabel } from "@/lib/mock-data";
+import type { RuntimeLiveRow } from "@/lib/runtime-types";
 
-export function LiveValueTable() {
+interface LiveValueTableProps {
+  rows: RuntimeLiveRow[];
+  running: boolean;
+}
+
+export function LiveValueTable({ rows, running }: LiveValueTableProps) {
   return (
     <div className="rounded-xl border border-border bg-card overflow-hidden">
       <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
@@ -8,8 +14,10 @@ export function LiveValueTable() {
           Live values
         </div>
         <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          <span className="h-1.5 w-1.5 rounded-full bg-primary animate-pulse-dot" />
-          Streaming
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${running ? "bg-primary animate-pulse-dot" : "bg-muted-foreground"}`}
+          />
+          {running ? "Streaming" : "Stopped"}
         </div>
       </div>
       <table className="w-full text-sm">
@@ -22,9 +30,9 @@ export function LiveValueTable() {
           </tr>
         </thead>
         <tbody>
-          {LIVE_VALUES.map((v, i) => (
+          {rows.map((v) => (
             <tr
-              key={i}
+              key={v.mappingId}
               className="border-b border-border/60 last:border-0 transition-colors hover:bg-surface"
             >
               <td className="px-4 py-2.5 text-foreground">{landmarkLabel(v.landmark)}</td>
@@ -45,6 +53,13 @@ export function LiveValueTable() {
               </td>
             </tr>
           ))}
+          {rows.length === 0 && (
+            <tr>
+              <td colSpan={4} className="px-4 py-5 text-center text-sm text-muted-foreground">
+                No active mapping signal yet.
+              </td>
+            </tr>
+          )}
         </tbody>
       </table>
     </div>

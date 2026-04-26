@@ -1,4 +1,5 @@
 import { Outlet, Link, createRootRoute, HeadContent, Scripts } from "@tanstack/react-router";
+import { WorkerRuntimeRoot } from "@/runtime/worker-runtime";
 
 import appCss from "../styles.css?url";
 
@@ -30,7 +31,11 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Motion → MIDI · Webcam Body Tracking to MIDI" },
-      { name: "description", content: "Turn body, face, and hand motion from your webcam into expressive MIDI signals in real time." },
+      {
+        name: "description",
+        content:
+          "Turn body, face, and hand motion from your webcam into expressive MIDI signals in real time.",
+      },
       { name: "author", content: "Motion → MIDI" },
       { property: "og:title", content: "Motion → MIDI" },
       { property: "og:description", content: "Turn body motion into MIDI in real time." },
@@ -68,5 +73,10 @@ function RootShell({ children }: { children: React.ReactNode }) {
 }
 
 function RootComponent() {
-  return <Outlet />;
+  return (
+    <>
+      <WorkerRuntimeRoot />
+      <Outlet />
+    </>
+  );
 }

@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 interface MappingCardProps {
   mapping: Mapping;
   index: number;
+  signalLevel?: number;
   onChange: (m: Mapping) => void;
   onDelete: () => void;
   onPickLandmark: (target: "source" | "distanceTo") => void;
@@ -23,14 +24,16 @@ interface MappingCardProps {
 }
 
 const AXES: { value: ValueAxis; label: string }[] = [
-  { value: "y", label: "Y-axis" },
   { value: "x", label: "X-axis" },
-  { value: "distance", label: "Distance" },
+  { value: "y", label: "Y-axis" },
+  { value: "z", label: "Z-axis" },
+  { value: "distance", label: "Distance to" },
 ];
 
 export function MappingCard({
   mapping,
   index,
+  signalLevel = 0,
   onChange,
   onDelete,
   onPickLandmark,
@@ -45,9 +48,7 @@ export function MappingCard({
       onMouseLeave={() => setHovered(false)}
       className={cn(
         "group rounded-xl border bg-card p-4 transition-all",
-        mapping.active
-          ? "border-border-strong shadow-elegant"
-          : "border-border opacity-70",
+        mapping.active ? "border-border-strong shadow-elegant" : "border-border opacity-70",
       )}
     >
       {/* Header */}
@@ -140,9 +141,7 @@ export function MappingCard({
         <div className="mt-3 flex gap-2">
           <Select
             value={mapping.distanceTo ?? mapping.source}
-            onValueChange={(v) =>
-              onChange({ ...mapping, distanceTo: v as Mapping["source"] })
-            }
+            onValueChange={(v) => onChange({ ...mapping, distanceTo: v as Mapping["source"] })}
           >
             <SelectTrigger className="h-9 flex-1 bg-input">
               <SelectValue placeholder="Distance to..." />
@@ -171,12 +170,16 @@ export function MappingCard({
         <CalibratedField
           label={isDistance ? "Min dist" : "Min value"}
           value={mapping.minValue}
+          onValueChange={(next) => onChange({ ...mapping, minValue: next })}
           onSet={() => onCalibrate(isDistance ? "minDistance" : "min")}
+          showSet={!isDistance}
         />
         <CalibratedField
           label={isDistance ? "Max dist" : "Max value"}
           value={mapping.maxValue}
+          onValueChange={(next) => onChange({ ...mapping, maxValue: next })}
           onSet={() => onCalibrate(isDistance ? "maxDistance" : "max")}
+          showSet={!isDistance}
         />
       </div>
 
@@ -239,7 +242,10 @@ export function MappingCard({
       {mapping.active && (
         <div className="mt-3 flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
           <span className="relative flex h-1.5 w-full overflow-hidden rounded-full bg-input">
-            <span className="absolute inset-y-0 w-1/3 rounded-full bg-gradient-primary animate-signal" />
+            <span
+              className="absolute inset-y-0 left-0 rounded-full bg-gradient-primary transition-[width]"
+              style={{ width: `${Math.max(0, Math.min(100, signalLevel * 100))}%` }}
+            />
           </span>
           <span className="text-primary">{landmarkLabel(mapping.source).split(" · ")[1]}</span>
         </div>
@@ -259,11 +265,15 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
 function CalibratedField({
   label,
   value,
+  onValueChange,
   onSet,
+  showSet = true,
 }: {
   label: string;
   value: number;
+  onValueChange: (value: number) => void;
   onSet: () => void;
+  showSet?: boolean;
 }) {
   return (
     <div className="rounded-lg border border-border bg-surface p-2">
@@ -271,15 +281,24 @@ function CalibratedField({
         {label}
       </div>
       <div className="mt-1 flex items-center justify-between gap-2">
-        <span className="font-mono text-sm font-semibold text-foreground">
-          {value.toFixed(2)}
-        </span>
-        <button
-          onClick={onSet}
-          className="rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-primary transition-colors hover:bg-primary/20"
-        >
-          Set
-        </button>
+        <input
+          type="number"
+          value={Number.isFinite(value) ? value : 0}
+          step={0.01}
+          onChange={(event) => {
+            const next = Number(event.target.value);
+            onValueChange(Number.isFinite(next) ? next : 0);
+          }}
+          className="h-7 w-24 rounded-md border border-border bg-input px-2 font-mono text-sm font-semibold text-foreground outline-none ring-0 focus:border-primary/60"
+        />
+        {showSet && (
+          <button
+            onClick={onSet}
+            className="rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-primary transition-colors hover:bg-primary/20"
+          >
+            Set
+          </button>
+        )}
       </div>
     </div>
   );

@@ -68,7 +68,7 @@ export const SKELETON_BONES: [LandmarkId, LandmarkId][] = [
   ["body.right_hip", "body.right_knee"],
 ];
 
-export type ValueAxis = "y" | "x" | "distance";
+export type ValueAxis = "x" | "y" | "z" | "distance";
 
 export interface Mapping {
   id: string;
@@ -127,20 +127,6 @@ export const INITIAL_MAPPINGS: Mapping[] = [
     midiMax: 127,
     smoothing: 24,
   },
-];
-
-export interface LiveValue {
-  landmark: LandmarkId;
-  webcamValue: number; // 0..1
-  midiValue: number; // 0..127
-  cc: number;
-}
-
-export const LIVE_VALUES: LiveValue[] = [
-  { landmark: "face.upper_lip", webcamValue: 0.214, midiValue: 64, cc: 1 },
-  { landmark: "hand.right_index", webcamValue: 0.512, midiValue: 89, cc: 7 },
-  { landmark: "body.left_wrist", webcamValue: 0.341, midiValue: 42, cc: 10 },
-  { landmark: "face.nose", webcamValue: 0.498, midiValue: 71, cc: 11 },
 ];
 
 export function landmarkLabel(id: LandmarkId): string {

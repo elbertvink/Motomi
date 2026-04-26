@@ -1,6 +1,13 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus, Activity, SlidersHorizontal, Settings as SettingsIcon, Play, Square } from "lucide-react";
+import {
+  Plus,
+  Activity,
+  SlidersHorizontal,
+  Settings as SettingsIcon,
+  Play,
+  Square,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { SkeletonStage } from "@/components/SkeletonStage";
@@ -16,14 +23,24 @@ import {
   type LandmarkId,
   type Landmark,
 } from "@/lib/mock-data";
+import {
+  DEFAULT_RUNTIME_SETTINGS,
+  isWorkerRuntimeMode,
+  sendMappings,
+  sendSettings,
+  useRuntimeBridge,
+} from "@/lib/runtime-bridge";
 
 export const Route = createFileRoute("/")({
   component: Index,
 });
 
 function Index() {
+  const [hydrated, setHydrated] = useState(false);
+  const workerMode = hydrated && isWorkerRuntimeMode();
+  const { runtimeState, sendCommand, synced, cameraStream } = useRuntimeBridge();
   const [mappings, setMappings] = useState<Mapping[]>(INITIAL_MAPPINGS);
-  const [tracking, setTracking] = useState({ face: true, hands: true, body: true });
+  const [settings, setSettings] = useState(DEFAULT_RUNTIME_SETTINGS);
   const [running, setRunning] = useState(true);
 
   // dialog state
@@ -43,8 +60,7 @@ function Index() {
   const updateMapping = (m: Mapping) =>
     setMappings((prev) => prev.map((x) => (x.id === m.id ? m : x)));
 
-  const deleteMapping = (id: string) =>
-    setMappings((prev) => prev.filter((x) => x.id !== id));
+  const deleteMapping = (id: string) => setMappings((prev) => prev.filter((x) => x.id !== id));
 
   const addMapping = () => {
     const id = `m${Date.now()}`;
@@ -74,22 +90,15 @@ function Index() {
   const handlePick = (l: Landmark) => {
     if (!pickerTarget) return;
     setMappings((prev) =>
-      prev.map((m) =>
-        m.id === pickerTarget.mappingId ? { ...m, [pickerTarget.field]: l.id } : m,
-      ),
+      prev.map((m) => (m.id === pickerTarget.mappingId ? { ...m, [pickerTarget.field]: l.id } : m)),
     );
   };
 
-  const openCalib = (
-    mappingId: string,
-    field: "min" | "max" | "minDistance" | "maxDistance",
-  ) => {
+  const openCalib = (mappingId: string, field: "min" | "max" | "minDistance" | "maxDistance") => {
     const m = mappings.find((x) => x.id === mappingId);
     if (!m) return;
     const lm =
-      field === "minDistance" || field === "maxDistance"
-        ? m.distanceTo ?? m.source
-        : m.source;
+      field === "minDistance" || field === "maxDistance" ? (m.distanceTo ?? m.source) : m.source;
     setCalibCtx({ mappingId, field, landmark: lm });
     setCalibOpen(true);
   };
@@ -107,15 +116,78 @@ function Index() {
     );
   };
 
-  const activeGroups = (
-    [
-      tracking.face && "Face",
-      tracking.hands && "Hands",
-      tracking.body && "Body",
-    ].filter(Boolean) as ("Face" | "Hands" | "Body")[]
-  );
+  const setTracking = (tracking: { face: boolean; hands: boolean; body: boolean }) => {
+    setSettings((prev) => ({ ...prev, tracking }));
+  };
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (settings.webcamId || runtimeState.webcams.length === 0) return;
+    setSettings((prev) => ({ ...prev, webcamId: runtimeState.webcams[0].id }));
+  }, [runtimeState.webcams, settings.webcamId]);
+
+  useEffect(() => {
+    if (settings.midiOutputId || runtimeState.midiOutputs.length === 0) return;
+    const iac = runtimeState.midiOutputs.find((d) => d.label.includes("IAC Driver"));
+    setSettings((prev) => ({ ...prev, midiOutputId: (iac ?? runtimeState.midiOutputs[0]).id }));
+  }, [runtimeState.midiOutputs, settings.midiOutputId]);
+
+  useEffect(() => {
+    sendMappings(sendCommand, mappings);
+  }, [mappings, sendCommand]);
+
+  useEffect(() => {
+    sendSettings(sendCommand, settings);
+  }, [settings, sendCommand]);
+
+  useEffect(() => {
+    sendCommand({ type: running ? "runtime:start" : "runtime:stop" });
+  }, [running, sendCommand]);
+
+  // When the worker first becomes ready, re-broadcast the full current state to
+  // fix the race condition where start/settings commands arrived before the
+  // engine's command listener was registered.
+  useEffect(() => {
+    if (!synced) return;
+    sendMappings(sendCommand, mappings);
+    sendSettings(sendCommand, settings);
+    sendCommand({ type: running ? "runtime:start" : "runtime:stop" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [synced]);
+
+  const activeGroups = [
+    settings.tracking.face && "Face",
+    settings.tracking.hands && "Hands",
+    settings.tracking.body && "Body",
+  ].filter(Boolean) as ("Face" | "Hands" | "Body")[];
 
   const highlightedSources = mappings.filter((m) => m.active).map((m) => m.source);
+  const liveRowByMappingId = new Map(runtimeState.liveRows.map((row) => [row.mappingId, row]));
+  const calibrationValue = useMemo(() => {
+    if (!calibCtx) return 0;
+    const mapping = mappings.find((m) => m.id === calibCtx.mappingId);
+    if (!mapping) return 0;
+    const source = runtimeState.landmarks[mapping.source];
+    if (!source) return 0;
+    if (
+      calibCtx.field === "minDistance" ||
+      calibCtx.field === "maxDistance" ||
+      mapping.axis === "distance"
+    ) {
+      const target = runtimeState.landmarks[mapping.distanceTo ?? mapping.source];
+      if (!target) return 0;
+      return Math.hypot(source.x - target.x, source.y - target.y);
+    }
+    if (mapping.axis === "x") return source.x;
+    if (mapping.axis === "y") return source.y;
+    if (mapping.axis === "z") return source.z;
+    return source.y;
+  }, [calibCtx, mappings, runtimeState.landmarks]);
+
+  if (workerMode) return null;
 
   return (
     <main className="min-h-screen bg-background">
@@ -138,8 +210,10 @@ function Index() {
 
           <div className="flex items-center gap-3">
             <div className="hidden md:flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-              <span className={`h-1.5 w-1.5 rounded-full ${running ? "bg-success animate-pulse-dot" : "bg-muted-foreground"}`} />
-              {running ? "Streaming · 60fps" : "Stopped"}
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${running ? "bg-success animate-pulse-dot" : "bg-muted-foreground"}`}
+              />
+              {running ? `Streaming · ${Math.round(runtimeState.fps)}fps` : "Stopped"}
             </div>
             <Button
               variant={running ? "outline" : "default"}
@@ -167,11 +241,29 @@ function Index() {
                 if (!id) return null;
                 const lm = LANDMARKS.find((l) => l.id === id);
                 if (!lm) return null;
-                const cc = mappings.find((m) => m.source === id)?.midiCC ?? 1;
-                return { x: lm.x, y: lm.y, label: lm.label, sublabel: `CC ${cc}` };
+                const point = runtimeState.landmarks[id];
+                if (!point) return null;
+                const mapping = mappings.find((m) => m.source === id && m.active);
+                if (!mapping) return null;
+                const liveRow = liveRowByMappingId.get(mapping.id);
+                return {
+                  x: point.x,
+                  y: point.y,
+                  label: lm.label,
+                  sublabel: `Webcam ${Number(liveRow?.webcamValue ?? 0).toFixed(3)} · MIDI ${Math.round(liveRow?.midiValue ?? 0)}`,
+                };
               })()}
+              liveLandmarks={runtimeState.landmarks}
+              showWebcam
+              webcamId={settings.webcamId}
+              externalStream={cameraStream}
+              cameraLabel={runtimeState.webcamLabel}
+              fps={runtimeState.fps}
+              frameWidth={runtimeState.frameWidth}
+              frameHeight={runtimeState.frameHeight}
+              running={running}
             />
-            <LiveValueTable />
+            <LiveValueTable rows={runtimeState.liveRows} running={running} />
           </div>
 
           {/* Right: tabs */}
@@ -203,6 +295,7 @@ function Index() {
                       key={m.id}
                       mapping={m}
                       index={i}
+                      signalLevel={(liveRowByMappingId.get(m.id)?.midiValue ?? 0) / 127}
                       onChange={updateMapping}
                       onDelete={() => deleteMapping(m.id)}
                       onPickLandmark={(field) => openPicker(m.id, field)}
@@ -218,7 +311,26 @@ function Index() {
               </TabsContent>
 
               <TabsContent value="settings" className="mt-4">
-                <SettingsPanel tracking={tracking} setTracking={setTracking} />
+                <SettingsPanel
+                  webcams={runtimeState.webcams}
+                  selectedWebcamId={settings.webcamId}
+                  onWebcamChange={(id) => setSettings((prev) => ({ ...prev, webcamId: id }))}
+                  midiOutputs={runtimeState.midiOutputs}
+                  selectedMidiOutputId={settings.midiOutputId}
+                  onMidiOutputChange={(id) =>
+                    setSettings((prev) => ({ ...prev, midiOutputId: id }))
+                  }
+                  midiChannel={settings.midiChannel}
+                  onMidiChannelChange={(channel) =>
+                    setSettings((prev) => ({ ...prev, midiChannel: channel }))
+                  }
+                  tracking={settings.tracking}
+                  setTracking={setTracking}
+                  running={running}
+                  fps={runtimeState.fps}
+                  latencyMs={runtimeState.latencyMs}
+                  midiConnected={runtimeState.midiConnected}
+                />
               </TabsContent>
             </Tabs>
           </aside>
@@ -229,12 +341,17 @@ function Index() {
         open={pickerOpen}
         onOpenChange={setPickerOpen}
         onSelect={handlePick}
+        liveLandmarks={runtimeState.landmarks}
       />
       <CalibrationDialog
         open={calibOpen}
         onOpenChange={setCalibOpen}
         landmark={calibCtx?.landmark ?? null}
         field={calibCtx?.field ?? null}
+        liveValue={calibrationValue}
+        liveLandmarks={runtimeState.landmarks}
+        cameraStream={cameraStream}
+        webcamId={settings.webcamId}
         onConfirm={handleCalibConfirm}
       />
     </main>

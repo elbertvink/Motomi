@@ -60,7 +60,7 @@
   --background: oklch(0.16 0.01 250);
   --foreground: oklch(0.97 0.005 250);
 
-  --surface: oklch(0.20 0.012 250);
+  --surface: oklch(0.2 0.012 250);
   --surface-elevated: oklch(0.235 0.014 250);
 
   --card: oklch(0.205 0.013 250);
@@ -80,7 +80,7 @@
   --muted: oklch(0.245 0.012 250);
   --muted-foreground: oklch(0.65 0.015 250);
 
-  --accent: oklch(0.30 0.02 250);
+  --accent: oklch(0.3 0.02 250);
   --accent-foreground: oklch(0.97 0.005 250);
 
   --destructive: oklch(0.65 0.22 25);
@@ -127,7 +127,7 @@
   --secondary-foreground: oklch(0.97 0.005 250);
   --muted: oklch(0.245 0.012 250);
   --muted-foreground: oklch(0.65 0.015 250);
-  --accent: oklch(0.30 0.02 250);
+  --accent: oklch(0.3 0.02 250);
   --accent-foreground: oklch(0.97 0.005 250);
   --destructive: oklch(0.65 0.22 25);
   --destructive-foreground: oklch(0.98 0.005 250);
@@ -149,7 +149,8 @@
     border-color: var(--color-border);
   }
 
-  html, body {
+  html,
+  body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
@@ -194,8 +195,15 @@
   }
 
   @keyframes pulse-dot {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.6; transform: scale(0.92); }
+    0%,
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.6;
+      transform: scale(0.92);
+    }
   }
 
   .animate-pulse-dot {
@@ -203,8 +211,12 @@
   }
 
   @keyframes signal-flow {
-    0% { transform: translateX(-100%); }
-    100% { transform: translateX(100%); }
+    0% {
+      transform: translateX(-100%);
+    }
+    100% {
+      transform: translateX(100%);
+    }
   }
 
   .animate-signal {

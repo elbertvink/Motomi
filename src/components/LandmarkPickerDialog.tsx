@@ -1,28 +1,40 @@
 import { useState } from "react";
 import { LANDMARKS, type Landmark, type LandmarkGroup } from "@/lib/mock-data";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { SkeletonStage } from "@/components/SkeletonStage";
 import { cn } from "@/lib/utils";
+import type { Point2D } from "@/lib/runtime-types";
 
 interface LandmarkPickerDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSelect: (landmark: Landmark) => void;
   title?: string;
+  liveLandmarks?: Partial<Record<Landmark["id"], Point2D>>;
 }
 
 const GROUPS: LandmarkGroup[] = ["Face", "Hands", "Body"];
 
-export function LandmarkPickerDialog({ open, onOpenChange, onSelect, title }: LandmarkPickerDialogProps) {
+export function LandmarkPickerDialog({
+  open,
+  onOpenChange,
+  onSelect,
+  title,
+  liveLandmarks,
+}: LandmarkPickerDialogProps) {
   const [hovered, setHovered] = useState<Landmark | null>(null);
   const [selected, setSelected] = useState<Landmark | null>(null);
   const [activeGroups, setActiveGroups] = useState<LandmarkGroup[]>([...GROUPS]);
 
   const toggleGroup = (g: LandmarkGroup) => {
-    setActiveGroups((prev) =>
-      prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g],
-    );
+    setActiveGroups((prev) => (prev.includes(g) ? prev.filter((x) => x !== g) : [...prev, g]));
   };
 
   const handleDone = () => {
@@ -34,6 +46,7 @@ export function LandmarkPickerDialog({ open, onOpenChange, onSelect, title }: La
   };
 
   const visible = LANDMARKS.filter((l) => activeGroups.includes(l.group));
+  const byId = new Map(visible.map((l) => [l.id, liveLandmarks?.[l.id] ?? { x: l.x, y: l.y }]));
   const focus = hovered ?? selected;
 
   return (
@@ -63,29 +76,36 @@ export function LandmarkPickerDialog({ open, onOpenChange, onSelect, title }: La
           ))}
         </div>
 
-        <div
-          className="relative"
-          onMouseLeave={() => setHovered(null)}
-        >
+        <div className="relative" onMouseLeave={() => setHovered(null)}>
           <SkeletonStage
             groups={activeGroups}
             hoverable
             highlight={selected ? [selected.id] : []}
             onLandmarkClick={(l) => setSelected(l)}
+            liveLandmarks={liveLandmarks}
             badge={
               focus
-                ? { x: focus.x, y: focus.y, label: focus.label, sublabel: focus.group }
+                ? {
+                    x: liveLandmarks?.[focus.id]?.x ?? focus.x,
+                    y: liveLandmarks?.[focus.id]?.y ?? focus.y,
+                    label: focus.label,
+                    sublabel: focus.group,
+                  }
                 : null
             }
           />
           {/* Hover layer (separate to avoid SVG overflow): */}
           <div className="pointer-events-none absolute inset-0">
-            <svg viewBox="0 0 100 62.5" preserveAspectRatio="xMidYMid meet" className="h-full w-full">
+            <svg
+              viewBox="0 0 100 62.5"
+              preserveAspectRatio="xMidYMid meet"
+              className="h-full w-full"
+            >
               {visible.map((l) => (
                 <circle
                   key={l.id}
-                  cx={l.x * 100}
-                  cy={l.y * 62.5}
+                  cx={(byId.get(l.id)?.x ?? l.x) * 100}
+                  cy={(byId.get(l.id)?.y ?? l.y) * 62.5}
                   r="2"
                   className="pointer-events-auto cursor-pointer fill-transparent"
                   onMouseEnter={() => setHovered(l)}
@@ -100,7 +120,10 @@ export function LandmarkPickerDialog({ open, onOpenChange, onSelect, title }: La
           <div className="font-mono text-xs text-muted-foreground">
             {selected ? (
               <>
-                Selected: <span className="text-primary">{selected.group} · {selected.label}</span>
+                Selected:{" "}
+                <span className="text-primary">
+                  {selected.group} · {selected.label}
+                </span>
               </>
             ) : (
               "No landmark selected"
