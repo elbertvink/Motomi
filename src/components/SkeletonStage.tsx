@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { LANDMARKS, SKELETON_BONES, type Landmark, type LandmarkId } from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
-import type { Point2D } from "@/lib/runtime-types";
+import type { LandmarkViewMode, Point2D } from "@/lib/runtime-types";
 
 interface SkeletonStageProps {
   highlight?: LandmarkId[];
@@ -13,8 +13,8 @@ interface SkeletonStageProps {
   className?: string;
   groups?: ("Face" | "Hands" | "Body")[];
   liveLandmarks?: Partial<Record<LandmarkId, Point2D>>;
-  cameraLabel?: string;
-  fps?: number;
+  /** Draw lines between pairs (e.g. source → distanceTo when axis is distance). */
+  distanceLinkPairs?: [LandmarkId, LandmarkId][];
   running?: boolean;
   webcamId?: string | null;
   frameWidth?: number;
@@ -22,9 +22,14 @@ interface SkeletonStageProps {
   showWebcam?: boolean;
   /** When provided the stage reuses this stream instead of calling getUserMedia again. */
   externalStream?: MediaStream | null;
+  /**
+   * "all" shows every landmark in the enabled groups; "mapped" only dots for active mappings
+   * (source + distance endpoints).
+   */
+  landmarkView?: LandmarkViewMode;
 }
 
-export function SkeletonStage({
+function SkeletonStageInner({
   highlight = [],
   onLandmarkClick,
   showLabels = false,
@@ -34,14 +39,14 @@ export function SkeletonStage({
   className,
   groups,
   liveLandmarks,
-  cameraLabel,
-  fps,
+  distanceLinkPairs,
   running = true,
   webcamId = null,
   frameWidth = 0,
   frameHeight = 0,
   showWebcam = false,
   externalStream = null,
+  landmarkView = "all",
 }: SkeletonStageProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
@@ -112,23 +117,46 @@ export function SkeletonStage({
     };
   }, [running, webcamId, showWebcam, externalStream]);
 
-  const visibleLandmarks = useMemo(
+  const baseLandmarks = useMemo(
     () => (groups ? LANDMARKS.filter((l) => groups.includes(l.group)) : LANDMARKS),
     [groups],
   );
 
+  const plottedLandmarks = useMemo(() => {
+    const map = new Map<LandmarkId, (typeof LANDMARKS)[number]>();
+    const ensure = (id: LandmarkId) => {
+      if (map.has(id)) return;
+      const def = LANDMARKS.find((l) => l.id === id);
+      if (def) map.set(id, def);
+    };
+    if (landmarkView === "mapped") {
+      for (const id of highlight) ensure(id);
+      for (const [a, b] of distanceLinkPairs ?? []) {
+        ensure(a);
+        ensure(b);
+      }
+      return [...map.values()];
+    }
+    for (const l of baseLandmarks) map.set(l.id, l);
+    for (const id of highlight) ensure(id);
+    for (const [a, b] of distanceLinkPairs ?? []) {
+      ensure(a);
+      ensure(b);
+    }
+    return [...map.values()];
+  }, [landmarkView, baseLandmarks, highlight, distanceLinkPairs]);
+
   // Build map of live positions; mirror x so the overlay matches the mirrored video.
   const byId = useMemo(() => {
     const map = new Map<LandmarkId, Point2D>();
-    for (const lm of visibleLandmarks) {
+    for (const lm of plottedLandmarks) {
       const pt = liveLandmarks?.[lm.id];
       if (pt) map.set(lm.id, { x: 1 - pt.x, y: pt.y });
     }
     return map;
-  }, [liveLandmarks, visibleLandmarks]);
+  }, [liveLandmarks, plottedLandmarks]);
 
   const trackingCount = byId.size;
-  const resolution = frameWidth > 0 && frameHeight > 0 ? `${frameWidth}×${frameHeight}` : "—";
 
   // SVG viewBox height matches the camera's native aspect ratio so landmarks
   // map 1-to-1 onto the displayed (non-cropped) video pixels.
@@ -162,40 +190,15 @@ export function SkeletonStage({
           // Mirror so the user sees a natural selfie reflection.
           style={{ transform: "scaleX(-1)" }}
           className={cn(
-            "absolute inset-0 h-full w-full object-fill transition-opacity duration-300",
+            "absolute inset-0 h-full w-full object-contain object-center transition-opacity duration-300",
             previewOn && running ? "opacity-100" : "opacity-0",
           )}
         />
       )}
 
-      {/* chrome */}
-      <div className="absolute left-4 top-4 z-10 flex items-center gap-2">
-        <span
-          className={cn(
-            "flex h-2 w-2 rounded-full",
-            running ? "bg-destructive animate-pulse-dot" : "bg-muted-foreground",
-          )}
-        />
-        <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-          {running ? `REC · ${resolution} · ${Math.round(fps ?? 0)}fps` : "Stopped"}
-        </span>
-      </div>
-      <div className="absolute right-4 top-4 z-10 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-        {cameraLabel || (running ? "Starting camera…" : "No webcam")}
-      </div>
-      <div className="absolute bottom-3 left-4 z-10 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground/70">
+      <div className="absolute bottom-3 left-4 z-10 font-mono text-[10px] uppercase tracking-[0.18em] text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.85),0_0_10px_rgba(0,0,0,0.4)]">
         TRACKING · {trackingCount} landmarks
       </div>
-
-      {/* corner brackets */}
-      {[
-        "left-3 top-3 border-l border-t",
-        "right-3 top-3 border-r border-t",
-        "left-3 bottom-3 border-l border-b",
-        "right-3 bottom-3 border-r border-b",
-      ].map((c, i) => (
-        <span key={i} className={cn("absolute h-4 w-4 border-primary/60", c)} />
-      ))}
 
       <svg
         viewBox={`0 0 100 ${svgAspect}`}
@@ -221,11 +224,29 @@ export function SkeletonStage({
           );
         })}
 
+        {(distanceLinkPairs ?? []).map(([a, b], i) => {
+          const la = byId.get(a);
+          const lb = byId.get(b);
+          if (!la || !lb) return null;
+          return (
+            <line
+              key={`dist-${a}-${b}-${i}`}
+              x1={la.x * 100}
+              y1={la.y * svgAspect}
+              x2={lb.x * 100}
+              y2={lb.y * svgAspect}
+              className="stroke-primary/70"
+              strokeWidth="0.55"
+              strokeLinecap="round"
+            />
+          );
+        })}
+
         {/* landmark dots */}
-        {visibleLandmarks.map((l) => {
+        {plottedLandmarks.map((l) => {
           const point = byId.get(l.id);
           if (!point) return null;
-          const isHighlight = highlight.includes(l.id);
+          const isHighlight = landmarkView === "mapped" || highlight.includes(l.id);
           const cx = point.x * 100;
           const cy = point.y * svgAspect;
           return (
@@ -301,3 +322,6 @@ export function SkeletonStage({
     </div>
   );
 }
+
+SkeletonStageInner.displayName = "SkeletonStage";
+export const SkeletonStage = memo(SkeletonStageInner);

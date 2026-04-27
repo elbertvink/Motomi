@@ -74,7 +74,9 @@ export interface RuntimeBridgeResult {
 export function useRuntimeBridge(): RuntimeBridgeResult {
   const [runtimeState, setRuntimeState] = useState<RuntimeState>(makeFallbackState);
   const [synced, setSynced] = useState(false);
-  const [cameraStream, setCameraStream] = useState<MediaStream | null>(null);
+  /** MediaStream is not structured-cloneable; keep it in a ref so React dev/profiling never tries to clone it. */
+  const cameraStreamRef = useRef<MediaStream | null>(null);
+  const [, setStreamRevision] = useState(0);
 
   const isElectron = typeof window !== "undefined" && Boolean(window.motionMidi?.isElectron);
 
@@ -113,7 +115,10 @@ export function useRuntimeBridge(): RuntimeBridgeResult {
 
       const engine = new WorkerRuntimeEngine(workerBridge);
 
-      const unsubStream = engine.onStreamChange((stream) => setCameraStream(stream));
+      const unsubStream = engine.onStreamChange((stream) => {
+        cameraStreamRef.current = stream;
+        setStreamRevision((n) => n + 1);
+      });
 
       uiBridge.onRuntimeState((state) => {
         setRuntimeState(state);
@@ -126,12 +131,19 @@ export function useRuntimeBridge(): RuntimeBridgeResult {
         void engine.dispose();
         unsubStream();
         sendRef.current = null;
-        setCameraStream(null);
+        cameraStreamRef.current = null;
+        setStreamRevision((n) => n + 1);
       };
     }
   }, []);
 
-  return { isElectron, runtimeState, sendCommand, synced, cameraStream };
+  return {
+    isElectron,
+    runtimeState,
+    sendCommand,
+    synced,
+    cameraStream: cameraStreamRef.current,
+  };
 }
 
 export function sendMappings(bridgeSend: (command: RuntimeCommand) => void, mappings: Mapping[]) {

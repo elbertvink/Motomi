@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import {
   Plus,
@@ -10,119 +10,143 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { SkeletonStage } from "@/components/SkeletonStage";
 import { MappingCard } from "@/components/MappingCard";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { LiveValueTable } from "@/components/LiveValueTable";
-import { LandmarkPickerDialog } from "@/components/LandmarkPickerDialog";
 import { CalibrationDialog } from "@/components/CalibrationDialog";
+import { getCachedInitialAppState, savePersistedAppState } from "@/lib/app-persistence";
 import {
-  INITIAL_MAPPINGS,
   LANDMARKS,
+  defaultMappingTitleFromSource,
+  defaultValueRangeByAxis,
+  patchMappingAxisRange,
   type Mapping,
   type LandmarkId,
-  type Landmark,
+  type ValueAxis,
 } from "@/lib/mock-data";
 import {
-  DEFAULT_RUNTIME_SETTINGS,
   isWorkerRuntimeMode,
   sendMappings,
   sendSettings,
   useRuntimeBridge,
 } from "@/lib/runtime-bridge";
+import { isLikelyIacMidiPort } from "@/lib/runtime-constants";
 
 export const Route = createFileRoute("/")({
   component: Index,
 });
 
+/** Stable while only display fields (e.g. name) change — keeps stage memoization from thrashing. */
+function mappingsStageSignature(mappings: Mapping[]): string {
+  return mappings
+    .map((m) => `${m.id}\t${m.active}\t${m.source}\t${m.axis}\t${m.distanceTo ?? ""}`)
+    .join("\n");
+}
+
+/** Stable while MIDI / tracking inputs unchanged — worker + calibration memoization. */
+function mappingsRuntimeSignature(mappings: Mapping[]): string {
+  return mappings
+    .map((m) =>
+      [
+        m.id,
+        m.active,
+        m.source,
+        m.axis,
+        m.distanceTo ?? "",
+        m.midiCC,
+        m.midiMin,
+        m.midiMax,
+        m.smoothing,
+        JSON.stringify(m.valueRangeByAxis),
+      ].join("\v"),
+    )
+    .join("\n");
+}
+
 function Index() {
   const [hydrated, setHydrated] = useState(false);
   const workerMode = hydrated && isWorkerRuntimeMode();
   const { runtimeState, sendCommand, synced, cameraStream } = useRuntimeBridge();
-  const [mappings, setMappings] = useState<Mapping[]>(INITIAL_MAPPINGS);
-  const [settings, setSettings] = useState(DEFAULT_RUNTIME_SETTINGS);
+  const [mappings, setMappings] = useState<Mapping[]>(() => getCachedInitialAppState().mappings);
+  const mappingsRef = useRef(mappings);
+  mappingsRef.current = mappings;
+  const mappingsStageSig = mappingsStageSignature(mappings);
+  const mappingsRuntimeSig = mappingsRuntimeSignature(mappings);
+  const [settings, setSettings] = useState(() => getCachedInitialAppState().settings);
   const [running, setRunning] = useState(true);
-
-  // dialog state
-  const [pickerOpen, setPickerOpen] = useState(false);
-  const [pickerTarget, setPickerTarget] = useState<{
-    mappingId: string;
-    field: "source" | "distanceTo";
-  } | null>(null);
 
   const [calibOpen, setCalibOpen] = useState(false);
   const [calibCtx, setCalibCtx] = useState<{
     mappingId: string;
-    field: "min" | "max" | "minDistance" | "maxDistance";
+    bound: "min" | "max";
+    axis: ValueAxis;
     landmark: LandmarkId;
   } | null>(null);
 
-  const updateMapping = (m: Mapping) =>
+  const updateMapping = useCallback((m: Mapping) => {
     setMappings((prev) => prev.map((x) => (x.id === m.id ? m : x)));
+  }, []);
 
-  const deleteMapping = (id: string) => setMappings((prev) => prev.filter((x) => x.id !== id));
+  const deleteMappingById = useCallback((id: string) => {
+    setMappings((prev) => prev.filter((x) => x.id !== id));
+  }, []);
 
-  const addMapping = () => {
+  const addMapping = useCallback(() => {
     const id = `m${Date.now()}`;
     setMappings((prev) => [
-      ...prev,
       {
         id,
-        name: `New mapping ${prev.length + 1}`,
+        name: defaultMappingTitleFromSource("hand.left_index"),
         active: true,
-        source: "hand.right_index",
-        axis: "y",
-        minValue: 0.2,
-        maxValue: 0.8,
+        source: "hand.left_index",
+        axis: "x",
+        valueRangeByAxis: defaultValueRangeByAxis(),
         midiCC: 1,
         midiMin: 0,
         midiMax: 127,
         smoothing: 30,
       },
+      ...prev,
     ]);
-  };
+  }, []);
 
-  const openPicker = (mappingId: string, field: "source" | "distanceTo") => {
-    setPickerTarget({ mappingId, field });
-    setPickerOpen(true);
-  };
-
-  const handlePick = (l: Landmark) => {
-    if (!pickerTarget) return;
-    setMappings((prev) =>
-      prev.map((m) => (m.id === pickerTarget.mappingId ? { ...m, [pickerTarget.field]: l.id } : m)),
-    );
-  };
-
-  const openCalib = (mappingId: string, field: "min" | "max" | "minDistance" | "maxDistance") => {
-    const m = mappings.find((x) => x.id === mappingId);
+  const requestCalibrate = useCallback((mappingId: string, bound: "min" | "max", axis: ValueAxis) => {
+    const m = mappingsRef.current.find((x) => x.id === mappingId);
     if (!m) return;
-    const lm =
-      field === "minDistance" || field === "maxDistance" ? (m.distanceTo ?? m.source) : m.source;
-    setCalibCtx({ mappingId, field, landmark: lm });
+    const lm = axis === "distance" ? (m.distanceTo ?? m.source) : m.source;
+    setCalibCtx({ mappingId, bound, axis, landmark: lm });
     setCalibOpen(true);
-  };
+  }, []);
 
-  const handleCalibConfirm = (value: number) => {
-    if (!calibCtx) return;
-    setMappings((prev) =>
-      prev.map((m) => {
-        if (m.id !== calibCtx.mappingId) return m;
-        if (calibCtx.field === "min" || calibCtx.field === "minDistance") {
-          return { ...m, minValue: value };
-        }
-        return { ...m, maxValue: value };
-      }),
-    );
-  };
+  const handleCalibConfirm = useCallback(
+    (value: number) => {
+      if (!calibCtx) return;
+      setMappings((prev) =>
+        prev.map((m) => {
+          if (m.id !== calibCtx.mappingId) return m;
+          return patchMappingAxisRange(m, calibCtx.axis, {
+            [calibCtx.bound]: value,
+          });
+        }),
+      );
+    },
+    [calibCtx],
+  );
 
-  const setTracking = (tracking: { face: boolean; hands: boolean; body: boolean }) => {
+  const setTracking = useCallback((tracking: { face: boolean; hands: boolean; body: boolean }) => {
     setSettings((prev) => ({ ...prev, tracking }));
-  };
+  }, []);
 
   useEffect(() => {
     setHydrated(true);
   }, []);
+
+  useEffect(() => {
+    const id = window.setTimeout(() => savePersistedAppState(mappings, settings), 400);
+    return () => clearTimeout(id);
+  }, [mappings, settings]);
 
   useEffect(() => {
     if (settings.webcamId || runtimeState.webcams.length === 0) return;
@@ -131,12 +155,15 @@ function Index() {
 
   useEffect(() => {
     if (settings.midiOutputId || runtimeState.midiOutputs.length === 0) return;
-    const iac = runtimeState.midiOutputs.find((d) => d.label.includes("IAC Driver"));
+    const iac = runtimeState.midiOutputs.find((d) => isLikelyIacMidiPort(d.label));
     setSettings((prev) => ({ ...prev, midiOutputId: (iac ?? runtimeState.midiOutputs[0]).id }));
   }, [runtimeState.midiOutputs, settings.midiOutputId]);
 
   useEffect(() => {
-    sendMappings(sendCommand, mappings);
+    const id = window.setTimeout(() => {
+      sendMappings(sendCommand, mappingsRef.current);
+    }, 80);
+    return () => clearTimeout(id);
   }, [mappings, sendCommand]);
 
   useEffect(() => {
@@ -158,41 +185,85 @@ function Index() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [synced]);
 
-  const activeGroups = [
-    settings.tracking.face && "Face",
-    settings.tracking.hands && "Hands",
-    settings.tracking.body && "Body",
-  ].filter(Boolean) as ("Face" | "Hands" | "Body")[];
+  const activeGroups = useMemo(
+    () =>
+      [
+        settings.tracking.face && "Face",
+        settings.tracking.hands && "Hands",
+        settings.tracking.body && "Body",
+      ].filter(Boolean) as ("Face" | "Hands" | "Body")[],
+    [settings.tracking],
+  );
 
-  const highlightedSources = mappings.filter((m) => m.active).map((m) => m.source);
-  const liveRowByMappingId = new Map(runtimeState.liveRows.map((row) => [row.mappingId, row]));
+  const { stageHighlights, distanceLinkPairs } = useMemo(() => {
+    const list = mappingsRef.current;
+    const highlight: LandmarkId[] = [];
+    const linkPairs: [LandmarkId, LandmarkId][] = [];
+    const seen = new Set<LandmarkId>();
+    for (const m of list) {
+      if (!m.active) continue;
+      if (!seen.has(m.source)) {
+        seen.add(m.source);
+        highlight.push(m.source);
+      }
+      if (m.axis === "distance") {
+        const d = m.distanceTo ?? m.source;
+        if (!seen.has(d)) {
+          seen.add(d);
+          highlight.push(d);
+        }
+        linkPairs.push([m.source, d]);
+      }
+    }
+    return { stageHighlights: highlight, distanceLinkPairs: linkPairs };
+  }, [mappingsStageSig]);
+
+  const liveRowByMappingId = useMemo(
+    () => new Map(runtimeState.liveRows.map((row) => [row.mappingId, row])),
+    [runtimeState.liveRows],
+  );
+
+  const stageBadge = useMemo(() => {
+    const mapping = mappingsRef.current.find((m) => m.active);
+    if (!mapping) return null;
+    const id = mapping.source;
+    const lm = LANDMARKS.find((l) => l.id === id);
+    if (!lm) return null;
+    const point = runtimeState.landmarks[id];
+    if (!point) return null;
+    const liveRow = liveRowByMappingId.get(mapping.id);
+    return {
+      x: point.x,
+      y: point.y,
+      label: lm.label,
+      sublabel: `Webcam ${Number(liveRow?.webcamValue ?? 0).toFixed(3)} · MIDI ${Math.round(liveRow?.midiValue ?? 0)}`,
+    };
+  }, [mappingsStageSig, runtimeState.landmarks, liveRowByMappingId]);
+
   const calibrationValue = useMemo(() => {
     if (!calibCtx) return 0;
-    const mapping = mappings.find((m) => m.id === calibCtx.mappingId);
+    const mapping = mappingsRef.current.find((m) => m.id === calibCtx.mappingId);
     if (!mapping) return 0;
     const source = runtimeState.landmarks[mapping.source];
     if (!source) return 0;
-    if (
-      calibCtx.field === "minDistance" ||
-      calibCtx.field === "maxDistance" ||
-      mapping.axis === "distance"
-    ) {
+    const axis = calibCtx.axis;
+    if (axis === "distance") {
       const target = runtimeState.landmarks[mapping.distanceTo ?? mapping.source];
       if (!target) return 0;
       return Math.hypot(source.x - target.x, source.y - target.y);
     }
-    if (mapping.axis === "x") return source.x;
-    if (mapping.axis === "y") return source.y;
-    if (mapping.axis === "z") return source.z;
+    if (axis === "x") return 1 - source.x;
+    if (axis === "y") return source.y;
+    if (axis === "z") return source.z;
     return source.y;
-  }, [calibCtx, mappings, runtimeState.landmarks]);
+  }, [calibCtx, mappingsRuntimeSig, runtimeState.landmarks]);
 
   if (workerMode) return null;
 
   return (
-    <main className="min-h-screen bg-background">
+    <main className="flex h-svh max-h-svh flex-col overflow-hidden bg-background">
       {/* Top bar */}
-      <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur-xl">
+      <header className="z-20 shrink-0 border-b border-border bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 py-3">
           <div className="flex items-center gap-3">
             <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-primary shadow-glow">
@@ -229,45 +300,68 @@ function Index() {
       </header>
 
       {/* Main */}
-      <div className="mx-auto max-w-[1600px] px-6 py-6">
-        <div className="grid gap-6 lg:grid-cols-[1fr_420px]">
+      <div className="mx-auto flex min-h-0 w-full max-w-[1600px] flex-1 flex-col px-6 py-6">
+        <div className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[1fr_420px]">
           {/* Left: stage + table */}
-          <div className="space-y-5">
-            <SkeletonStage
-              groups={activeGroups}
-              highlight={highlightedSources}
-              badge={(() => {
-                const id = highlightedSources[0];
-                if (!id) return null;
-                const lm = LANDMARKS.find((l) => l.id === id);
-                if (!lm) return null;
-                const point = runtimeState.landmarks[id];
-                if (!point) return null;
-                const mapping = mappings.find((m) => m.source === id && m.active);
-                if (!mapping) return null;
-                const liveRow = liveRowByMappingId.get(mapping.id);
-                return {
-                  x: point.x,
-                  y: point.y,
-                  label: lm.label,
-                  sublabel: `Webcam ${Number(liveRow?.webcamValue ?? 0).toFixed(3)} · MIDI ${Math.round(liveRow?.midiValue ?? 0)}`,
-                };
-              })()}
-              liveLandmarks={runtimeState.landmarks}
-              showWebcam
-              webcamId={settings.webcamId}
-              externalStream={cameraStream}
-              cameraLabel={runtimeState.webcamLabel}
-              fps={runtimeState.fps}
-              frameWidth={runtimeState.frameWidth}
-              frameHeight={runtimeState.frameHeight}
-              running={running}
-            />
+          <div className="flex min-h-0 flex-col gap-5 overflow-y-auto">
+            <div className="relative flex min-h-0 flex-1 basis-0 flex-col">
+              <div className="pointer-events-auto absolute right-3 top-3 z-20">
+                <div
+                  className="rounded-xl border border-neutral-200/90 bg-white p-0.5 shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:border-zinc-500/25 dark:bg-zinc-900/80 dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
+                  role="presentation"
+                >
+                  <ToggleGroup
+                    type="single"
+                    value={settings.landmarkView}
+                    onValueChange={(v) =>
+                      v &&
+                      setSettings((prev) => ({
+                        ...prev,
+                        landmarkView: v as typeof prev.landmarkView,
+                      }))
+                    }
+                    variant="default"
+                    size="sm"
+                    className="flex w-max max-w-full gap-0 overflow-hidden rounded-xl bg-neutral-100/95 p-[3px] dark:bg-zinc-800/95"
+                  >
+                    <ToggleGroupItem
+                      value="all"
+                      className="h-6 min-w-0 flex-1 cursor-pointer !rounded-l-xl !rounded-r-none border-0 px-2 text-[8px] font-medium !shadow-none !ring-0 !ring-offset-0 whitespace-nowrap leading-tight transition-colors data-[state=off]:text-neutral-500 data-[state=off]:hover:bg-neutral-200/60 data-[state=off]:hover:text-neutral-800 data-[state=on]:z-[1] data-[state=on]:!rounded-l-xl data-[state=on]:!rounded-r-none data-[state=on]:bg-white data-[state=on]:font-semibold data-[state=on]:text-neutral-950 data-[state=on]:!ring-1 data-[state=on]:!ring-neutral-400/90 data-[state=on]:[box-shadow:inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.12)] dark:data-[state=off]:text-zinc-400 dark:data-[state=off]:hover:bg-zinc-700/70 dark:data-[state=off]:hover:text-zinc-200 dark:data-[state=on]:bg-white dark:data-[state=on]:text-zinc-950 dark:data-[state=on]:!ring-white/35 dark:data-[state=on]:[box-shadow:inset_0_1px_0_rgba(255,255,255,0.25),0_1px_4px_rgba(0,0,0,0.4)]"
+                      title="Show every tracked landmark in enabled groups"
+                    >
+                      All landmarks
+                    </ToggleGroupItem>
+                    <ToggleGroupItem
+                      value="mapped"
+                      className="h-6 min-w-[7.75rem] shrink-0 cursor-pointer !rounded-l-none !rounded-r-xl border-0 px-2.5 text-[8px] font-medium !shadow-none !ring-0 !ring-offset-0 whitespace-nowrap leading-tight transition-colors data-[state=off]:text-neutral-500 data-[state=off]:hover:bg-neutral-200/60 data-[state=off]:hover:text-neutral-800 data-[state=on]:z-[1] data-[state=on]:!rounded-l-none data-[state=on]:!rounded-r-xl data-[state=on]:bg-white data-[state=on]:font-semibold data-[state=on]:text-neutral-950 data-[state=on]:!ring-1 data-[state=on]:!ring-neutral-400/90 data-[state=on]:[box-shadow:inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.12)] dark:data-[state=off]:text-zinc-400 dark:data-[state=off]:hover:bg-zinc-700/70 dark:data-[state=off]:hover:text-zinc-200 dark:data-[state=on]:bg-white dark:data-[state=on]:text-zinc-950 dark:data-[state=on]:!ring-white/35 dark:data-[state=on]:[box-shadow:inset_0_1px_0_rgba(255,255,255,0.25),0_1px_4px_rgba(0,0,0,0.4)]"
+                      title="Show only landmarks used by active mappings"
+                    >
+                      Mapped landmarks
+                    </ToggleGroupItem>
+                  </ToggleGroup>
+                </div>
+              </div>
+              <SkeletonStage
+                groups={activeGroups}
+                highlight={stageHighlights}
+                distanceLinkPairs={distanceLinkPairs}
+                badge={stageBadge}
+                liveLandmarks={runtimeState.landmarks}
+                showWebcam
+                webcamId={settings.webcamId}
+                externalStream={cameraStream}
+                frameWidth={runtimeState.frameWidth}
+                frameHeight={runtimeState.frameHeight}
+                running={running}
+                landmarkView={settings.landmarkView}
+                className="min-h-0 w-full max-w-full flex-1 max-h-full"
+              />
+            </div>
             <LiveValueTable rows={runtimeState.liveRows} running={running} />
           </div>
 
           {/* Right: tabs */}
-          <aside className="lg:sticky lg:top-[72px] lg:self-start">
+          <aside className="flex min-h-0 flex-col lg:max-h-full lg:overflow-y-auto lg:self-start">
             <Tabs defaultValue="mappings" className="w-full">
               <TabsList className="grid w-full grid-cols-2 bg-card">
                 <TabsTrigger value="mappings" className="gap-2">
@@ -289,17 +383,15 @@ function Index() {
                   Add mapping
                 </Button>
 
-                <div className="max-h-[calc(100vh-220px)] space-y-3 overflow-y-auto pr-1">
+                <div className="max-h-[min(560px,calc(100svh-14rem))] space-y-3 overflow-y-auto pr-1">
                   {mappings.map((m, i) => (
                     <MappingCard
                       key={m.id}
                       mapping={m}
                       index={i}
-                      signalLevel={(liveRowByMappingId.get(m.id)?.midiValue ?? 0) / 127}
                       onChange={updateMapping}
-                      onDelete={() => deleteMapping(m.id)}
-                      onPickLandmark={(field) => openPicker(m.id, field)}
-                      onCalibrate={(field) => openCalib(m.id, field)}
+                      onDelete={deleteMappingById}
+                      onRequestCalibrate={requestCalibrate}
                     />
                   ))}
                   {mappings.length === 0 && (
@@ -337,17 +429,12 @@ function Index() {
         </div>
       </div>
 
-      <LandmarkPickerDialog
-        open={pickerOpen}
-        onOpenChange={setPickerOpen}
-        onSelect={handlePick}
-        liveLandmarks={runtimeState.landmarks}
-      />
       <CalibrationDialog
         open={calibOpen}
         onOpenChange={setCalibOpen}
         landmark={calibCtx?.landmark ?? null}
-        field={calibCtx?.field ?? null}
+        calibrationBound={calibCtx?.bound ?? null}
+        valueAxis={calibCtx?.axis ?? null}
         liveValue={calibrationValue}
         liveLandmarks={runtimeState.landmarks}
         cameraStream={cameraStream}

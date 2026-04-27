@@ -4,12 +4,14 @@ import {
   FilesetResolver,
   HandLandmarker,
   PoseLandmarker,
-  type FaceLandmarkerResult,
-  type HandLandmarkerResult,
-  type PoseLandmarkerResult,
 } from "@mediapipe/tasks-vision";
 import { type LandmarkId, type Mapping } from "@/lib/mock-data";
-import { DEFAULT_RUNTIME_SETTINGS, isWorkerRuntimeMode } from "@/lib/runtime-constants";
+import {
+  DEFAULT_RUNTIME_SETTINGS,
+  isLikelyIacMidiPort,
+  isWorkerRuntimeMode,
+} from "@/lib/runtime-constants";
+import { extractLandmarks } from "@/runtime/landmark-extraction";
 import type {
   DeviceInfo,
   Point2D,
@@ -18,33 +20,6 @@ import type {
   RuntimeSettings,
   RuntimeState,
 } from "@/lib/runtime-types";
-
-const FACE_IDX = {
-  upperLip: 13,
-  lowerLip: 14,
-  leftEye: 33,
-  rightEye: 263,
-  nose: 1,
-} as const;
-
-const HAND_IDX = { wrist: 0, indexTip: 8 } as const;
-
-const POSE_IDX = {
-  leftShoulder: 11,
-  rightShoulder: 12,
-  leftElbow: 13,
-  rightElbow: 14,
-  leftWrist: 15,
-  rightWrist: 16,
-  leftHip: 23,
-  rightHip: 24,
-  leftKnee: 25,
-  rightKnee: 26,
-} as const;
-
-function toPoint(raw: { x: number; y: number; z?: number }): Point2D {
-  return { x: raw.x, y: raw.y, z: raw.z ?? 0 };
-}
 
 function clamp(v: number, min: number, max: number) {
   return Math.min(max, Math.max(min, v));
@@ -58,6 +33,28 @@ function normalize(value: number, min: number, max: number) {
 function scale(value: number, outMin: number, outMax: number) {
   return outMin + value * (outMax - outMin);
 }
+
+/** Mirror-consistent 0..1 for X: matches mirrored video (stage uses 1 - x in overlay). */
+function mirrorX(x: number) {
+  return 1 - x;
+}
+
+function orderedInputRange(min: number, max: number): [number, number] {
+  if (min <= max) return [min, max];
+  return [max, min];
+}
+
+const VISION_WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.34/wasm";
+
+type VisionWorkerFromMain =
+  | { type: "init"; tracking: RuntimeSettings["tracking"] }
+  | { type: "set-tracking"; tracking: RuntimeSettings["tracking"] }
+  | { type: "frame"; bitmap: ImageBitmap };
+
+type VisionWorkerToMain =
+  | { type: "ready" }
+  | { type: "init-error"; message: string }
+  | { type: "landmarks"; landmarks: Partial<Record<LandmarkId, Point2D>> };
 
 export class WorkerRuntimeEngine {
   private settings: RuntimeSettings = DEFAULT_RUNTIME_SETTINGS;
@@ -82,6 +79,13 @@ export class WorkerRuntimeEngine {
   private poseLandmarker: PoseLandmarker | null = null;
   private lastLatencyMs = 0;
   private streamListeners = new Set<(stream: MediaStream | null) => void>();
+  /** MediaPipe runs here (off UI thread) when supported — same tab as React, not the Electron worker window. */
+  private visionWorker: Worker | null = null;
+  private visionWorkerReady = false;
+  private visionBusy = false;
+  private lastVisionFrameStart = 0;
+  private visionBusySince = 0;
+  private visionInitHandlers: { ok: () => void; err: (e: Error) => void } | null = null;
 
   onStreamChange(listener: (stream: MediaStream | null) => void) {
     this.streamListeners.add(listener);
@@ -93,6 +97,10 @@ export class WorkerRuntimeEngine {
     this.video.autoplay = true;
     this.video.muted = true;
     this.video.playsInline = true;
+  }
+
+  private get useVisionWorker(): boolean {
+    return typeof Worker !== "undefined" && !isWorkerRuntimeMode();
   }
 
   async init() {
@@ -108,6 +116,10 @@ export class WorkerRuntimeEngine {
     this.running = false;
     if (this.raf) cancelAnimationFrame(this.raf);
     this.stopCamera();
+    this.visionWorker?.terminate();
+    this.visionWorker = null;
+    this.visionWorkerReady = false;
+    this.visionBusy = false;
   }
 
   private async handleCommand(command: RuntimeCommand) {
@@ -136,6 +148,12 @@ export class WorkerRuntimeEngine {
     const previousWebcam = this.settings.webcamId;
     this.settings = settings;
     this.midiOutputId = settings.midiOutputId;
+    if (this.useVisionWorker && this.visionWorkerReady && this.visionWorker) {
+      this.visionWorker.postMessage({
+        type: "set-tracking",
+        tracking: settings.tracking,
+      } satisfies VisionWorkerFromMain);
+    }
     if (this.running && previousWebcam !== settings.webcamId) {
       await this.startCamera();
     }
@@ -147,14 +165,67 @@ export class WorkerRuntimeEngine {
     this.running = true;
     this.frameCount = 0;
     this.startedAt = performance.now();
-    await this.ensureDetectors();
+    if (this.useVisionWorker) {
+      try {
+        await this.initVisionWorker();
+        this.visionWorkerReady = true;
+      } catch {
+        this.visionWorker?.terminate();
+        this.visionWorker = null;
+        this.visionWorkerReady = false;
+        await this.ensureDetectors();
+      }
+    } else {
+      await this.ensureDetectors();
+    }
     await this.startCamera();
     this.loop();
+  }
+
+  private initVisionWorker(): Promise<void> {
+    return new Promise((resolve, reject) => {
+      this.visionWorker = new Worker(new URL("./vision-inference-worker.ts", import.meta.url), {
+        type: "module",
+      });
+      this.visionInitHandlers = {
+        ok: resolve,
+        err: reject,
+      };
+      this.visionWorker.onmessage = (e: MessageEvent<VisionWorkerToMain>) => {
+        this.onVisionWorkerMessage(e.data);
+      };
+      this.visionWorker.postMessage({
+        type: "init",
+        tracking: this.settings.tracking,
+      } satisfies VisionWorkerFromMain);
+    });
+  }
+
+  private onVisionWorkerMessage(data: VisionWorkerToMain) {
+    if (data.type === "ready") {
+      this.visionInitHandlers?.ok();
+      this.visionInitHandlers = null;
+      return;
+    }
+    if (data.type === "init-error") {
+      this.visionInitHandlers?.err(new Error(data.message));
+      this.visionInitHandlers = null;
+      return;
+    }
+    if (data.type === "landmarks") {
+      this.visionBusy = false;
+      this.landmarks = data.landmarks;
+      this.liveRows = this.processMappings(this.landmarks);
+      this.lastLatencyMs = performance.now() - this.lastVisionFrameStart;
+      this.frameCount += 1;
+      this.emitState(false);
+    }
   }
 
   private stop() {
     this.running = false;
     if (this.raf) cancelAnimationFrame(this.raf);
+    this.visionBusy = false;
     this.stopCamera();
     this.landmarks = {};
     this.liveRows = [];
@@ -163,9 +234,7 @@ export class WorkerRuntimeEngine {
 
   private async ensureDetectors() {
     if (this.faceLandmarker && this.handLandmarker && this.poseLandmarker) return;
-    const vision = await FilesetResolver.forVisionTasks(
-      "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm",
-    );
+    const vision = await FilesetResolver.forVisionTasks(VISION_WASM_ROOT);
     if (!this.faceLandmarker) {
       this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
         baseOptions: {
@@ -231,7 +300,13 @@ export class WorkerRuntimeEngine {
 
   private async initMidi() {
     if (!navigator.requestMIDIAccess) return;
-    this.midiAccess = await navigator.requestMIDIAccess();
+    try {
+      this.midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+    } catch {
+      this.midiAccess = null;
+      this.midiOutputs = [];
+      return;
+    }
     this.midiAccess.onstatechange = () => this.refreshMidiOutputs();
     this.refreshMidiOutputs();
   }
@@ -246,7 +321,7 @@ export class WorkerRuntimeEngine {
       label: o.name ?? o.id,
     }));
     if (!this.midiOutputId) {
-      const iac = this.midiOutputs.find((o) => o.label.includes("IAC Driver"));
+      const iac = this.midiOutputs.find((o) => isLikelyIacMidiPort(o.label));
       this.midiOutputId = (iac ?? this.midiOutputs[0] ?? null)?.id ?? null;
       this.settings = { ...this.settings, midiOutputId: this.midiOutputId };
     }
@@ -263,13 +338,38 @@ export class WorkerRuntimeEngine {
 
   private loop = () => {
     if (!this.running) return;
-    const frameStart = performance.now();
-    const now = performance.now();
+    this.raf = requestAnimationFrame(this.loop);
+
     if (this.video.videoWidth <= 0 || this.video.videoHeight <= 0 || this.video.readyState < 2) {
-      this.raf = requestAnimationFrame(this.loop);
       return;
     }
 
+    if (this.useVisionWorker && this.visionWorkerReady && this.visionWorker) {
+      const now = performance.now();
+      if (this.visionBusy) {
+        if (now - this.visionBusySince > 2500) {
+          this.visionBusy = false;
+        } else {
+          return;
+        }
+      }
+      this.visionBusy = true;
+      this.visionBusySince = now;
+      this.lastVisionFrameStart = now;
+      createImageBitmap(this.video)
+        .then((bitmap) => {
+          this.visionWorker!.postMessage({ type: "frame", bitmap } satisfies VisionWorkerFromMain, [
+            bitmap,
+          ]);
+        })
+        .catch(() => {
+          this.visionBusy = false;
+        });
+      return;
+    }
+
+    const frameStart = performance.now();
+    const now = performance.now();
     const face = this.settings.tracking.face
       ? this.faceLandmarker?.detectForVideo(this.video, now)
       : null;
@@ -280,81 +380,59 @@ export class WorkerRuntimeEngine {
       ? this.poseLandmarker?.detectForVideo(this.video, now)
       : null;
 
-    this.landmarks = this.extractLandmarks(face ?? null, hands ?? null, pose ?? null);
+    this.landmarks = extractLandmarks(face ?? null, hands ?? null, pose ?? null);
     this.liveRows = this.processMappings(this.landmarks);
     this.lastLatencyMs = performance.now() - frameStart;
     this.frameCount += 1;
     this.emitState(false);
-    this.raf = requestAnimationFrame(this.loop);
   };
-
-  private extractLandmarks(
-    face: FaceLandmarkerResult | null,
-    hands: HandLandmarkerResult | null,
-    pose: PoseLandmarkerResult | null,
-  ) {
-    const next: Partial<Record<LandmarkId, Point2D>> = {};
-
-    const faceLm = face?.faceLandmarks?.[0];
-    if (faceLm) {
-      next["face.upper_lip"] = toPoint(faceLm[FACE_IDX.upperLip]);
-      next["face.lower_lip"] = toPoint(faceLm[FACE_IDX.lowerLip]);
-      next["face.left_eye"] = toPoint(faceLm[FACE_IDX.leftEye]);
-      next["face.right_eye"] = toPoint(faceLm[FACE_IDX.rightEye]);
-      next["face.nose"] = toPoint(faceLm[FACE_IDX.nose]);
-    }
-
-    if (hands?.landmarks?.length) {
-      hands.landmarks.forEach((handLm, index) => {
-        const handed = hands.handednesses[index]?.[0]?.categoryName ?? "";
-        if (handed.toLowerCase().includes("left")) {
-          next["hand.left_palm"] = toPoint(handLm[HAND_IDX.wrist]);
-          next["hand.left_index"] = toPoint(handLm[HAND_IDX.indexTip]);
-        }
-        if (handed.toLowerCase().includes("right")) {
-          next["hand.right_palm"] = toPoint(handLm[HAND_IDX.wrist]);
-          next["hand.right_index"] = toPoint(handLm[HAND_IDX.indexTip]);
-        }
-      });
-    }
-
-    const poseLm = pose?.landmarks?.[0];
-    if (poseLm) {
-      next["body.left_shoulder"] = toPoint(poseLm[POSE_IDX.leftShoulder]);
-      next["body.right_shoulder"] = toPoint(poseLm[POSE_IDX.rightShoulder]);
-      next["body.left_elbow"] = toPoint(poseLm[POSE_IDX.leftElbow]);
-      next["body.right_elbow"] = toPoint(poseLm[POSE_IDX.rightElbow]);
-      next["body.left_wrist"] = toPoint(poseLm[POSE_IDX.leftWrist]);
-      next["body.right_wrist"] = toPoint(poseLm[POSE_IDX.rightWrist]);
-      next["body.left_hip"] = toPoint(poseLm[POSE_IDX.leftHip]);
-      next["body.right_hip"] = toPoint(poseLm[POSE_IDX.rightHip]);
-      next["body.left_knee"] = toPoint(poseLm[POSE_IDX.leftKnee]);
-      next["body.right_knee"] = toPoint(poseLm[POSE_IDX.rightKnee]);
-    }
-
-    return next;
-  }
 
   private processMappings(landmarks: Partial<Record<LandmarkId, Point2D>>) {
     const rows: RuntimeLiveRow[] = [];
     const out = this.getMidiOutput();
     const status = 0xb0 + (this.settings.midiChannel - 1);
     for (const mapping of this.mappings) {
-      if (!mapping.active) continue;
+      if (!mapping.active) {
+        rows.push({
+          mappingId: mapping.id,
+          landmark: mapping.source,
+          webcamValue: 0,
+          midiValue: 0,
+          cc: mapping.midiCC,
+        });
+        continue;
+      }
       const source = landmarks[mapping.source];
-      if (!source) continue;
-
       let input = 0;
-      if (mapping.axis === "x") input = source.x;
-      else if (mapping.axis === "y") input = source.y;
-      else if (mapping.axis === "z") input = source.z;
-      else {
+      let canCompute = false;
+
+      if (mapping.axis === "distance") {
         const target = landmarks[mapping.distanceTo ?? mapping.source];
-        if (!target) continue;
-        input = Math.hypot(source.x - target.x, source.y - target.y);
+        if (source && target) {
+          input = Math.hypot(source.x - target.x, source.y - target.y);
+          canCompute = true;
+        }
+      } else if (source) {
+        if (mapping.axis === "x") input = mirrorX(source.x);
+        else if (mapping.axis === "y") input = source.y;
+        else if (mapping.axis === "z") input = source.z;
+        canCompute = true;
       }
 
-      const normalized = normalize(input, mapping.minValue, mapping.maxValue);
+      if (!canCompute) {
+        rows.push({
+          mappingId: mapping.id,
+          landmark: mapping.source,
+          webcamValue: 0,
+          midiValue: 0,
+          cc: mapping.midiCC,
+        });
+        continue;
+      }
+
+      const { min, max } = mapping.valueRangeByAxis[mapping.axis];
+      const [lo, hi] = orderedInputRange(min, max);
+      const normalized = normalize(input, lo, hi);
       const targetMidi = scale(normalized, mapping.midiMin, mapping.midiMax);
       const alpha = Math.max(0.05, 1 - mapping.smoothing / 100);
       const prev = this.smoothed.get(mapping.id);

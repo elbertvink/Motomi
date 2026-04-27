@@ -11,11 +11,15 @@ export interface TrackingSettings {
   body: boolean;
 }
 
+export type LandmarkViewMode = "all" | "mapped";
+
 export interface RuntimeSettings {
   webcamId: string | null;
   midiOutputId: string | null;
   midiChannel: number;
   tracking: TrackingSettings;
+  /** On the webcam overlay: every landmark in enabled groups, or only landmarks used by active mappings. */
+  landmarkView: LandmarkViewMode;
 }
 
 export interface Point2D {

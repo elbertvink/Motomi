@@ -65,7 +65,7 @@ export function LandmarkPickerDialog({
               key={g}
               onClick={() => toggleGroup(g)}
               className={cn(
-                "rounded-full border px-3 py-1 font-mono text-[11px] uppercase tracking-wider transition-colors",
+                "cursor-pointer rounded-full border px-3 py-1 font-mono text-[11px] uppercase tracking-wider transition-colors",
                 activeGroups.includes(g)
                   ? "border-primary bg-primary/10 text-primary"
                   : "border-border text-muted-foreground hover:text-foreground",

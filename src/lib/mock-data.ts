@@ -4,8 +4,16 @@ export type LandmarkId =
   | "face.left_eye"
   | "face.right_eye"
   | "face.nose"
+  | "hand.left_thumb"
   | "hand.left_index"
+  | "hand.left_middle"
+  | "hand.left_ring"
+  | "hand.left_pinky"
+  | "hand.right_thumb"
   | "hand.right_index"
+  | "hand.right_middle"
+  | "hand.right_ring"
+  | "hand.right_pinky"
   | "hand.left_palm"
   | "hand.right_palm"
   | "body.left_shoulder"
@@ -37,11 +45,19 @@ export const LANDMARKS: Landmark[] = [
   { id: "face.left_eye", group: "Face", label: "Left eye", x: 0.46, y: 0.205 },
   { id: "face.right_eye", group: "Face", label: "Right eye", x: 0.54, y: 0.205 },
   { id: "face.nose", group: "Face", label: "Nose", x: 0.5, y: 0.235 },
-  // Hands
-  { id: "hand.left_index", group: "Hands", label: "Left index", x: 0.21, y: 0.5 },
-  { id: "hand.right_index", group: "Hands", label: "Right index", x: 0.79, y: 0.5 },
+  // Hands (palm + all fingertip MediaPipe tips)
   { id: "hand.left_palm", group: "Hands", label: "Left palm", x: 0.24, y: 0.52 },
+  { id: "hand.left_thumb", group: "Hands", label: "Left thumb", x: 0.19, y: 0.48 },
+  { id: "hand.left_index", group: "Hands", label: "Left index", x: 0.21, y: 0.46 },
+  { id: "hand.left_middle", group: "Hands", label: "Left middle", x: 0.225, y: 0.455 },
+  { id: "hand.left_ring", group: "Hands", label: "Left ring", x: 0.238, y: 0.465 },
+  { id: "hand.left_pinky", group: "Hands", label: "Left pinky", x: 0.248, y: 0.48 },
   { id: "hand.right_palm", group: "Hands", label: "Right palm", x: 0.76, y: 0.52 },
+  { id: "hand.right_thumb", group: "Hands", label: "Right thumb", x: 0.81, y: 0.48 },
+  { id: "hand.right_index", group: "Hands", label: "Right index", x: 0.79, y: 0.46 },
+  { id: "hand.right_middle", group: "Hands", label: "Right middle", x: 0.775, y: 0.455 },
+  { id: "hand.right_ring", group: "Hands", label: "Right ring", x: 0.762, y: 0.465 },
+  { id: "hand.right_pinky", group: "Hands", label: "Right pinky", x: 0.752, y: 0.48 },
   // Body
   { id: "body.left_shoulder", group: "Body", label: "Left shoulder", x: 0.4, y: 0.36 },
   { id: "body.right_shoulder", group: "Body", label: "Right shoulder", x: 0.6, y: 0.36 },
@@ -66,9 +82,54 @@ export const SKELETON_BONES: [LandmarkId, LandmarkId][] = [
   ["body.left_hip", "body.right_hip"],
   ["body.left_hip", "body.left_knee"],
   ["body.right_hip", "body.right_knee"],
+  ["hand.left_palm", "hand.left_thumb"],
+  ["hand.left_palm", "hand.left_index"],
+  ["hand.left_palm", "hand.left_middle"],
+  ["hand.left_palm", "hand.left_ring"],
+  ["hand.left_palm", "hand.left_pinky"],
+  ["hand.right_palm", "hand.right_thumb"],
+  ["hand.right_palm", "hand.right_index"],
+  ["hand.right_palm", "hand.right_middle"],
+  ["hand.right_palm", "hand.right_ring"],
+  ["hand.right_palm", "hand.right_pinky"],
 ];
 
 export type ValueAxis = "x" | "y" | "z" | "distance";
+
+export interface AxisValueRange {
+  min: number;
+  max: number;
+}
+
+const DEFAULT_XYZ: AxisValueRange = { min: 0.2, max: 0.8 };
+const DEFAULT_DIST: AxisValueRange = { min: 0.05, max: 0.32 };
+
+/** Min/max input range for each value tab; the active `axis` picks which range drives MIDI. */
+export function defaultValueRangeByAxis(
+  perAxis?: Partial<Record<ValueAxis, AxisValueRange>>,
+): Record<ValueAxis, AxisValueRange> {
+  return {
+    x: perAxis?.x ? { ...perAxis.x } : { ...DEFAULT_XYZ },
+    y: perAxis?.y ? { ...perAxis.y } : { ...DEFAULT_XYZ },
+    z: perAxis?.z ? { ...perAxis.z } : { ...DEFAULT_XYZ },
+    distance: perAxis?.distance ? { ...perAxis.distance } : { ...DEFAULT_DIST },
+  };
+}
+
+export function patchMappingAxisRange(
+  m: Mapping,
+  axis: ValueAxis,
+  patch: Partial<AxisValueRange>,
+): Mapping {
+  const cur = m.valueRangeByAxis[axis];
+  return {
+    ...m,
+    valueRangeByAxis: {
+      ...m.valueRangeByAxis,
+      [axis]: { ...cur, ...patch },
+    },
+  };
+}
 
 export interface Mapping {
   id: string;
@@ -78,59 +139,50 @@ export interface Mapping {
   /** When axis is "distance", the second landmark to measure to */
   distanceTo?: LandmarkId;
   axis: ValueAxis;
-  minValue: number;
-  maxValue: number;
+  valueRangeByAxis: Record<ValueAxis, AxisValueRange>;
   midiCC: number;
   midiMin: number;
   midiMax: number;
   smoothing: number; // 0..100
 }
 
-export const INITIAL_MAPPINGS: Mapping[] = [
+/** First-launch default: left index fingertip, X-axis. */
+export const DEFAULT_MAPPINGS: Mapping[] = [
   {
     id: "m1",
-    name: "Mouth Open → Filter",
+    name: "Left index",
     active: true,
-    source: "face.upper_lip",
-    distanceTo: "face.lower_lip",
-    axis: "distance",
-    minValue: 0.05,
-    maxValue: 0.32,
+    source: "hand.left_index",
+    axis: "x",
+    valueRangeByAxis: defaultValueRangeByAxis({
+      x: { min: 0.2, max: 0.8 },
+    }),
     midiCC: 1,
     midiMin: 0,
     midiMax: 127,
-    smoothing: 32,
-  },
-  {
-    id: "m2",
-    name: "Right Hand Y → Pitch Bend",
-    active: true,
-    source: "hand.right_index",
-    axis: "y",
-    minValue: 0.15,
-    maxValue: 0.85,
-    midiCC: 7,
-    midiMin: 10,
-    midiMax: 120,
-    smoothing: 58,
-  },
-  {
-    id: "m3",
-    name: "Left Wrist X → Pan",
-    active: false,
-    source: "body.left_wrist",
-    axis: "x",
-    minValue: 0.1,
-    maxValue: 0.9,
-    midiCC: 10,
-    midiMin: 0,
-    midiMax: 127,
-    smoothing: 24,
+    smoothing: 30,
   },
 ];
+
+/** @deprecated Use DEFAULT_MAPPINGS */
+export const INITIAL_MAPPINGS = DEFAULT_MAPPINGS;
 
 export function landmarkLabel(id: LandmarkId): string {
   const l = LANDMARKS.find((x) => x.id === id);
   if (!l) return id;
   return `${l.group} · ${l.label}`;
+}
+
+/** Default mapping display title: the primary source landmark’s short label. */
+export function defaultMappingTitleFromSource(source: LandmarkId): string {
+  const l = LANDMARKS.find((x) => x.id === source);
+  return l?.label ?? source;
+}
+
+/** When the source landmark changes, keep a custom `name` unless it still matched the old default. */
+export function mappingWithNewSource(m: Mapping, source: LandmarkId): Mapping {
+  const oldDefault = defaultMappingTitleFromSource(m.source);
+  const nextName =
+    m.name === oldDefault || m.name.trim() === "" ? defaultMappingTitleFromSource(source) : m.name;
+  return { ...m, source: source as Mapping["source"], name: nextName };
 }

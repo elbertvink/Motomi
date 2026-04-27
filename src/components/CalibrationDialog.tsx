@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -8,14 +8,15 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { SkeletonStage } from "@/components/SkeletonStage";
-import { LANDMARKS, landmarkLabel, type LandmarkId } from "@/lib/mock-data";
+import { LANDMARKS, landmarkLabel, type LandmarkId, type ValueAxis } from "@/lib/mock-data";
 import type { Point2D } from "@/lib/runtime-types";
 
 interface CalibrationDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   landmark: LandmarkId | null;
-  field: "min" | "max" | "minDistance" | "maxDistance" | null;
+  calibrationBound: "min" | "max" | null;
+  valueAxis: ValueAxis | null;
   liveValue: number;
   liveLandmarks?: Partial<Record<LandmarkId, Point2D>>;
   cameraStream?: MediaStream | null;
@@ -23,18 +24,19 @@ interface CalibrationDialogProps {
   onConfirm: (value: number) => void;
 }
 
-const FIELD_LABEL: Record<NonNullable<CalibrationDialogProps["field"]>, string> = {
-  min: "minimum",
-  max: "maximum",
-  minDistance: "minimum distance",
-  maxDistance: "maximum distance",
+const AXIS_LABEL: Record<ValueAxis, string> = {
+  x: "X-axis",
+  y: "Y-axis",
+  z: "Z-axis",
+  distance: "Distance",
 };
 
 export function CalibrationDialog({
   open,
   onOpenChange,
   landmark,
-  field,
+  calibrationBound,
+  valueAxis,
   liveValue,
   liveLandmarks,
   cameraStream,
@@ -42,11 +44,22 @@ export function CalibrationDialog({
   onConfirm,
 }: CalibrationDialogProps) {
   const [countdown, setCountdown] = useState(5);
-  const displayValue = useMemo(() => Number(liveValue.toFixed(3)), [liveValue]);
+  const [capturedValue, setCapturedValue] = useState<number | null>(null);
+  const [countdownKey, setCountdownKey] = useState(0);
+  const liveValueRef = useRef(liveValue);
+  liveValueRef.current = liveValue;
+
+  const livePreview = useMemo(() => Number(liveValue.toFixed(3)), [liveValue]);
+  const displayValue = capturedValue ?? livePreview;
+
+  const restartCountdown = useCallback(() => {
+    setCountdownKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
     setCountdown(5);
+    setCapturedValue(null);
     const id = setInterval(() => {
       setCountdown((c) => {
         if (c <= 1) {
@@ -57,16 +70,29 @@ export function CalibrationDialog({
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [open]);
+  }, [open, countdownKey]);
+
+  useLayoutEffect(() => {
+    if (!open || countdown > 0) return;
+    setCapturedValue((prev) => {
+      if (prev !== null) return prev;
+      return Number(liveValueRef.current.toFixed(3));
+    });
+  }, [open, countdown]);
 
   const lm = landmark ? LANDMARKS.find((l) => l.id === landmark) : null;
-  const canSet = countdown === 0;
+  const readyToSet = capturedValue !== null;
+  const canSet = countdown === 0 && readyToSet;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>Calibrating {field ? FIELD_LABEL[field] : "value"}</DialogTitle>
+          <DialogTitle>
+            {calibrationBound && valueAxis
+              ? `Calibrating ${calibrationBound === "min" ? "minimum" : "maximum"} · ${AXIS_LABEL[valueAxis]}`
+              : "Calibrating value"}
+          </DialogTitle>
           <DialogDescription>
             Selected landmark: {landmark ? landmarkLabel(landmark) : "Unknown landmark"}.
           </DialogDescription>
@@ -91,13 +117,13 @@ export function CalibrationDialog({
           overlayText={
             <div className="rounded-lg border border-border bg-background/85 px-4 py-3 text-center shadow-elegant">
               <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">
-                {canSet ? "Value captured" : "Capturing in"}
+                {readyToSet ? "Value captured" : "Capturing in"}
               </div>
               <div className="mt-1 font-mono text-4xl font-semibold text-foreground">
-                {canSet ? displayValue.toFixed(3) : countdown}
+                {countdown > 0 ? countdown : displayValue.toFixed(2)}
               </div>
               <div className="mt-1 max-w-md text-xs text-muted-foreground">
-                {canSet ? "Use Set value to apply this reading." : "Hold the pose steady."}
+                {readyToSet ? "Use Set value to apply this reading." : "Hold the pose steady."}
               </div>
             </div>
           }
@@ -111,10 +137,15 @@ export function CalibrationDialog({
             <Button variant="ghost" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
+            {readyToSet && (
+              <Button type="button" variant="outline" onClick={restartCountdown}>
+                Restart
+              </Button>
+            )}
             {canSet && (
               <Button
                 onClick={() => {
-                  onConfirm(Number(displayValue.toFixed(2)));
+                  onConfirm(Number(capturedValue!.toFixed(2)));
                   onOpenChange(false);
                 }}
               >

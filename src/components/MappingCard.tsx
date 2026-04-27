@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Crosshair, Trash2 } from "lucide-react";
+import { memo, useEffect, useState } from "react";
+import { ChevronDown, Trash2 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
@@ -10,17 +10,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { LANDMARKS, type Mapping, type ValueAxis, landmarkLabel } from "@/lib/mock-data";
+import {
+  LANDMARKS,
+  defaultMappingTitleFromSource,
+  mappingWithNewSource,
+  type Mapping,
+  type ValueAxis,
+  patchMappingAxisRange,
+} from "@/lib/mock-data";
 import { cn } from "@/lib/utils";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 
-interface MappingCardProps {
+export interface MappingCardProps {
   mapping: Mapping;
   index: number;
-  signalLevel?: number;
   onChange: (m: Mapping) => void;
-  onDelete: () => void;
-  onPickLandmark: (target: "source" | "distanceTo") => void;
-  onCalibrate: (field: "min" | "max" | "minDistance" | "maxDistance") => void;
+  onDelete: (mappingId: string) => void;
+  onRequestCalibrate: (mappingId: string, bound: "min" | "max", axis: ValueAxis) => void;
 }
 
 const AXES: { value: ValueAxis; label: string }[] = [
@@ -30,34 +36,78 @@ const AXES: { value: ValueAxis; label: string }[] = [
   { value: "distance", label: "Distance to" },
 ];
 
-export function MappingCard({
+function MappingCardInner({
   mapping,
   index,
-  signalLevel = 0,
   onChange,
   onDelete,
-  onPickLandmark,
-  onCalibrate,
+  onRequestCalibrate,
 }: MappingCardProps) {
   const [hovered, setHovered] = useState(false);
+  const [nameDraft, setNameDraft] = useState(mapping.name);
   const isDistance = mapping.axis === "distance";
+  const range = mapping.valueRangeByAxis[mapping.axis];
+
+  useEffect(() => {
+    setNameDraft(mapping.name);
+  }, [mapping.id, mapping.name]);
+
+  const committedName = (source: Mapping["source"] = mapping.source) =>
+    nameDraft.trim() || defaultMappingTitleFromSource(source);
+
+  const patch = (partial: Partial<Mapping>) =>
+    onChange({ ...mapping, ...partial, name: committedName((partial.source ?? mapping.source) as Mapping["source"]) });
 
   return (
-    <div
+    <Collapsible
+      defaultOpen
       onMouseEnter={() => setHovered(true)}
       onMouseLeave={() => setHovered(false)}
       className={cn(
-        "group rounded-xl border bg-card p-4 transition-all",
+        "group/collapsible rounded-xl border bg-card p-4 transition-all",
         mapping.active ? "border-border-strong shadow-elegant" : "border-border opacity-70",
       )}
     >
       {/* Header */}
-      <div className="mb-4 flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
+      <div className="mb-4 flex items-center justify-between group-data-[state=closed]/collapsible:mb-0">
+        <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
+          <CollapsibleTrigger asChild>
+            <button
+              type="button"
+              aria-label="Show or hide mapping details"
+              title="Show or hide mapping details"
+              className={cn(
+                "-m-0.5 inline-flex shrink-0 items-center justify-center rounded-md p-0.5",
+                "text-muted-foreground outline-none transition-colors hover:bg-muted/80 hover:text-foreground",
+                "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
+              )}
+            >
+              <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-data-[state=closed]/collapsible:-rotate-90" />
+            </button>
+          </CollapsibleTrigger>
+          <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
             Mapping {String(index + 1).padStart(2, "0")}
           </span>
-          <span className="text-sm font-medium text-foreground">{mapping.name}</span>
+          <input
+            type="text"
+            aria-label="Mapping name"
+            value={nameDraft}
+            onChange={(e) => setNameDraft(e.target.value)}
+            onBlur={() => {
+              const name = committedName();
+              setNameDraft(name);
+              if (name !== mapping.name) onChange({ ...mapping, name });
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+            }}
+            className={cn(
+              "min-w-0 flex-1 border-b-2 border-transparent bg-transparent px-0.5 text-sm font-bold text-foreground outline-none",
+              "transition-[border-color] duration-150 placeholder:text-muted-foreground",
+              "hover:border-foreground/35 focus:border-primary",
+            )}
+            placeholder={defaultMappingTitleFromSource(mapping.source)}
+          />
         </div>
         <div className="flex items-center gap-2">
           <span
@@ -70,12 +120,12 @@ export function MappingCard({
           </span>
           <Switch
             checked={mapping.active}
-            onCheckedChange={(v) => onChange({ ...mapping, active: v })}
+            onCheckedChange={(v) => patch({ active: v })}
           />
           <Button
             size="icon"
             variant="ghost"
-            onClick={onDelete}
+            onClick={() => onDelete(mapping.id)}
             className={cn(
               "h-7 w-7 text-muted-foreground hover:text-destructive",
               hovered ? "opacity-100" : "opacity-0",
@@ -87,64 +137,24 @@ export function MappingCard({
         </div>
       </div>
 
+      <CollapsibleContent className="overflow-hidden">
       {/* SOURCE */}
-      <SectionLabel>Source</SectionLabel>
-      <div className="mt-2 flex gap-2">
+      <div className="rounded-lg border border-border bg-surface p-3">
+        <SectionLabel>Source</SectionLabel>
+        <div className="mt-2">
         <Select
           value={mapping.source}
-          onValueChange={(v) => onChange({ ...mapping, source: v as Mapping["source"] })}
+          onValueChange={(v) => {
+            const next = mappingWithNewSource(
+              { ...mapping, name: committedName() },
+              v as Mapping["source"],
+            );
+            onChange(next);
+            setNameDraft(next.name);
+          }}
         >
-          <SelectTrigger className="h-9 flex-1 bg-input">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {LANDMARKS.map((l) => (
-              <SelectItem key={l.id} value={l.id}>
-                {l.group} · {l.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Button
-          size="icon"
-          variant="outline"
-          onClick={() => onPickLandmark("source")}
-          aria-label="Pick from skeleton"
-          className="h-9 w-9"
-        >
-          <Crosshair className="h-4 w-4" />
-        </Button>
-      </div>
-
-      {/* VALUE */}
-      <div className="mt-4">
-        <SectionLabel>Value</SectionLabel>
-        <div className="mt-2 inline-flex rounded-lg bg-input p-1">
-          {AXES.map((a) => (
-            <button
-              key={a.value}
-              onClick={() => onChange({ ...mapping, axis: a.value })}
-              className={cn(
-                "rounded-md px-3 py-1 font-mono text-[11px] uppercase tracking-wider transition-all",
-                mapping.axis === a.value
-                  ? "bg-primary text-primary-foreground shadow-glow"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              {a.label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {isDistance && (
-        <div className="mt-3 flex gap-2">
-          <Select
-            value={mapping.distanceTo ?? mapping.source}
-            onValueChange={(v) => onChange({ ...mapping, distanceTo: v as Mapping["source"] })}
-          >
-            <SelectTrigger className="h-9 flex-1 bg-input">
-              <SelectValue placeholder="Distance to..." />
+            <SelectTrigger className="h-9 w-full bg-input">
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {LANDMARKS.map((l) => (
@@ -154,33 +164,68 @@ export function MappingCard({
               ))}
             </SelectContent>
           </Select>
-          <Button
-            size="icon"
-            variant="outline"
-            onClick={() => onPickLandmark("distanceTo")}
-            className="h-9 w-9"
-          >
-            <Crosshair className="h-4 w-4" />
-          </Button>
         </div>
-      )}
 
-      {/* MIN / MAX */}
-      <div className="mt-4 grid grid-cols-2 gap-3">
-        <CalibratedField
-          label={isDistance ? "Min dist" : "Min value"}
-          value={mapping.minValue}
-          onValueChange={(next) => onChange({ ...mapping, minValue: next })}
-          onSet={() => onCalibrate(isDistance ? "minDistance" : "min")}
-          showSet={!isDistance}
-        />
-        <CalibratedField
-          label={isDistance ? "Max dist" : "Max value"}
-          value={mapping.maxValue}
-          onValueChange={(next) => onChange({ ...mapping, maxValue: next })}
-          onSet={() => onCalibrate(isDistance ? "maxDistance" : "max")}
-          showSet={!isDistance}
-        />
+        <div className="mt-4">
+          <SectionLabel>Value</SectionLabel>
+          <div className="mt-2 inline-flex rounded-lg bg-input p-1">
+            {AXES.map((a) => (
+              <button
+                key={a.value}
+                onClick={() => patch({ axis: a.value })}
+                className={cn(
+                  "cursor-pointer rounded-md px-3 py-1 font-mono text-[11px] uppercase tracking-wider transition-all",
+                  mapping.axis === a.value
+                    ? "bg-primary text-primary-foreground shadow-glow"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {a.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {isDistance && (
+          <div className="mt-3">
+            <Select
+              value={mapping.distanceTo ?? mapping.source}
+              onValueChange={(v) => patch({ distanceTo: v as Mapping["source"] })}
+            >
+              <SelectTrigger className="h-9 w-full bg-input">
+                <SelectValue placeholder="Distance to..." />
+              </SelectTrigger>
+              <SelectContent>
+                {LANDMARKS.map((l) => (
+                  <SelectItem key={l.id} value={l.id}>
+                    {l.group} · {l.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+
+        <div className="mt-4 grid grid-cols-2 gap-3">
+          <CalibratedField
+            label={isDistance ? "Min dist" : "Min value"}
+            value={range.min}
+          onValueChange={(next) =>
+            onChange(patchMappingAxisRange({ ...mapping, name: committedName() }, mapping.axis, { min: next }))
+          }
+            onSet={() => onRequestCalibrate(mapping.id, "min", mapping.axis)}
+            showSet={!isDistance}
+          />
+          <CalibratedField
+            label={isDistance ? "Max dist" : "Max value"}
+            value={range.max}
+          onValueChange={(next) =>
+            onChange(patchMappingAxisRange({ ...mapping, name: committedName() }, mapping.axis, { max: next }))
+          }
+            onSet={() => onRequestCalibrate(mapping.id, "max", mapping.axis)}
+            showSet={!isDistance}
+          />
+        </div>
       </div>
 
       {/* OUTPUT */}
@@ -190,15 +235,15 @@ export function MappingCard({
           <span className="font-mono text-xs text-muted-foreground">MIDI CC</span>
           <Select
             value={String(mapping.midiCC)}
-            onValueChange={(v) => onChange({ ...mapping, midiCC: Number(v) })}
+            onValueChange={(v) => patch({ midiCC: Number(v) })}
           >
-            <SelectTrigger className="h-8 w-24 bg-input font-mono text-xs">
+            <SelectTrigger className="h-8 min-w-[4.5rem] bg-input font-mono text-xs">
               <SelectValue />
             </SelectTrigger>
-            <SelectContent>
-              {Array.from({ length: 32 }, (_, i) => i + 1).map((n) => (
-                <SelectItem key={n} value={String(n)} className="font-mono">
-                  CC {n}
+            <SelectContent className="max-h-60">
+              {Array.from({ length: 128 }, (_, n) => n).map((cc) => (
+                <SelectItem key={cc} value={String(cc)} className="font-mono">
+                  CC {cc}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -217,7 +262,7 @@ export function MappingCard({
             min={0}
             max={127}
             step={1}
-            onValueChange={([a, b]) => onChange({ ...mapping, midiMin: a, midiMax: b })}
+            onValueChange={([a, b]) => patch({ midiMin: a, midiMax: b })}
           />
         </div>
 
@@ -233,26 +278,18 @@ export function MappingCard({
             min={0}
             max={100}
             step={1}
-            onValueChange={([v]) => onChange({ ...mapping, smoothing: v })}
+            onValueChange={([v]) => patch({ smoothing: v })}
           />
         </div>
       </div>
 
-      {/* signal indicator */}
-      {mapping.active && (
-        <div className="mt-3 flex items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-          <span className="relative flex h-1.5 w-full overflow-hidden rounded-full bg-input">
-            <span
-              className="absolute inset-y-0 left-0 rounded-full bg-gradient-primary transition-[width]"
-              style={{ width: `${Math.max(0, Math.min(100, signalLevel * 100))}%` }}
-            />
-          </span>
-          <span className="text-primary">{landmarkLabel(mapping.source).split(" · ")[1]}</span>
-        </div>
-      )}
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }
+
+MappingCardInner.displayName = "MappingCard";
+export const MappingCard = memo(MappingCardInner);
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
@@ -260,6 +297,11 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
       {children}
     </div>
   );
+}
+
+function round2(n: number): number {
+  if (!Number.isFinite(n)) return 0;
+  return Math.round(n * 100) / 100;
 }
 
 function CalibratedField({
@@ -283,18 +325,18 @@ function CalibratedField({
       <div className="mt-1 flex items-center justify-between gap-2">
         <input
           type="number"
-          value={Number.isFinite(value) ? value : 0}
+          value={round2(Number.isFinite(value) ? value : 0)}
           step={0.01}
           onChange={(event) => {
             const next = Number(event.target.value);
-            onValueChange(Number.isFinite(next) ? next : 0);
+            onValueChange(round2(Number.isFinite(next) ? next : 0));
           }}
           className="h-7 w-24 rounded-md border border-border bg-input px-2 font-mono text-sm font-semibold text-foreground outline-none ring-0 focus:border-primary/60"
         />
         {showSet && (
           <button
             onClick={onSet}
-            className="rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-primary transition-colors hover:bg-primary/20"
+            className="cursor-pointer rounded-md border border-primary/40 bg-primary/10 px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-primary transition-colors hover:bg-primary/20"
           >
             Set
           </button>

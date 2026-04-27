@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, ipcMain, session } from "electron";
 import http from "node:http";
 import { Readable } from "node:stream";
 import path from "node:path";
@@ -144,6 +144,15 @@ async function createWorkerWindow() {
   await workerWindow.loadURL(rendererUrl("?worker=1"));
 }
 
+/** Web MIDI runs in the hidden worker renderer; Electron needs both handlers or `requestMIDIAccess()` never exposes outputs (e.g. IAC). */
+function configureSessionPermissions() {
+  const ses = session.defaultSession;
+  ses.setPermissionCheckHandler(() => true);
+  ses.setPermissionRequestHandler((_webContents, _permission, callback) => {
+    callback(true);
+  });
+}
+
 function setupIpcRelay() {
   ipcMain.on("runtime:command", (event, command) => {
     const sender = event.sender;
@@ -177,6 +186,7 @@ app.on("activate", async () => {
 });
 
 app.whenReady().then(async () => {
+  configureSessionPermissions();
   await startInternalServer();
   setupIpcRelay();
   await createUiWindow();
