@@ -46,6 +46,49 @@ function orderedInputRange(min: number, max: number): [number, number] {
 
 const VISION_WASM_ROOT = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.34/wasm";
 
+const SUPPRESSED_VISION_LOG_SNIPPETS = [
+  "FaceBlendshapesGraph acceleration to xnnpack by default",
+  "GL version:",
+  "OpenGL error checking is disabled",
+  "Graph successfully started running.",
+  "Created TensorFlow Lite XNNPACK delegate for CPU.",
+  "inference_feedback_manager.cc:121",
+  "landmark_projection_calculator.cc:81",
+];
+
+function shouldSuppressVisionConsoleMessage(args: unknown[]): boolean {
+  const text = args
+    .map((value) => {
+      if (typeof value === "string") return value;
+      if (value instanceof Error) return value.message;
+      return String(value);
+    })
+    .join(" ");
+  return SUPPRESSED_VISION_LOG_SNIPPETS.some((snippet) => text.includes(snippet));
+}
+
+async function withSuppressedVisionLogs<T>(run: () => Promise<T>): Promise<T> {
+  const originalWarn = console.warn;
+  const originalInfo = console.info;
+  const originalLog = console.log;
+  const forward =
+    (original: (...args: unknown[]) => void) =>
+    (...args: unknown[]) => {
+      if (shouldSuppressVisionConsoleMessage(args)) return;
+      original(...args);
+    };
+  console.warn = forward(originalWarn);
+  console.info = forward(originalInfo);
+  console.log = forward(originalLog);
+  try {
+    return await run();
+  } finally {
+    console.warn = originalWarn;
+    console.info = originalInfo;
+    console.log = originalLog;
+  }
+}
+
 type VisionWorkerFromMain =
   | { type: "init"; tracking: RuntimeSettings["tracking"] }
   | { type: "set-tracking"; tracking: RuntimeSettings["tracking"] }
@@ -72,6 +115,8 @@ export class WorkerRuntimeEngine {
   private webcams: DeviceInfo[] = [];
   private smoothed = new Map<string, number>();
   private lastSent = new Map<string, number>();
+  /** Single note voice on the current MIDI channel (last mapping that changed note wins). */
+  private globalNoteVoice: { note: number; ownerMappingId: string } | null = null;
   private landmarks: Partial<Record<LandmarkId, Point2D>> = {};
   private liveRows: RuntimeLiveRow[] = [];
   private faceLandmarker: FaceLandmarker | null = null;
@@ -130,9 +175,21 @@ export class WorkerRuntimeEngine {
       case "runtime:stop":
         this.stop();
         break;
-      case "runtime:set-mappings":
+      case "runtime:set-mappings": {
+        const out = this.getMidiOutput();
+        const ch = this.settings.midiChannel - 1;
+        if (
+          this.globalNoteVoice &&
+          !command.mappings.some((m) => m.id === this.globalNoteVoice!.ownerMappingId)
+        ) {
+          if (out) {
+            out.send([0x80 | ch, this.globalNoteVoice.note, 0]);
+          }
+          this.globalNoteVoice = null;
+        }
         this.mappings = command.mappings;
         break;
+      }
       case "runtime:set-settings":
         await this.applySettings(command.settings);
         break;
@@ -234,37 +291,39 @@ export class WorkerRuntimeEngine {
 
   private async ensureDetectors() {
     if (this.faceLandmarker && this.handLandmarker && this.poseLandmarker) return;
-    const vision = await FilesetResolver.forVisionTasks(VISION_WASM_ROOT);
-    if (!this.faceLandmarker) {
-      this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-        },
-        runningMode: "VIDEO",
-        numFaces: 1,
-      });
-    }
-    if (!this.handLandmarker) {
-      this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
-        },
-        runningMode: "VIDEO",
-        numHands: 2,
-      });
-    }
-    if (!this.poseLandmarker) {
-      this.poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath:
-            "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
-        },
-        runningMode: "VIDEO",
-        numPoses: 1,
-      });
-    }
+    await withSuppressedVisionLogs(async () => {
+      const vision = await FilesetResolver.forVisionTasks(VISION_WASM_ROOT);
+      if (!this.faceLandmarker) {
+        this.faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+          },
+          runningMode: "VIDEO",
+          numFaces: 1,
+        });
+      }
+      if (!this.handLandmarker) {
+        this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          },
+          runningMode: "VIDEO",
+          numHands: 2,
+        });
+      }
+      if (!this.poseLandmarker) {
+        this.poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task",
+          },
+          runningMode: "VIDEO",
+          numPoses: 1,
+        });
+      }
+    });
   }
 
   private async refreshWebcams() {
@@ -390,18 +449,43 @@ export class WorkerRuntimeEngine {
   private processMappings(landmarks: Partial<Record<LandmarkId, Point2D>>) {
     const rows: RuntimeLiveRow[] = [];
     const out = this.getMidiOutput();
-    const status = 0xb0 + (this.settings.midiChannel - 1);
+    const ch = this.settings.midiChannel - 1;
+    const statusCC = 0xb0 | ch;
+    const statusNoteOn = 0x90 | ch;
+    const statusNoteOff = 0x80 | ch;
+    const NOTE_VELOCITY = 100;
+
+    const releaseGlobalNoteIfOwner = (ownerId: string) => {
+      if (!this.globalNoteVoice || this.globalNoteVoice.ownerMappingId !== ownerId) return;
+      if (out) {
+        out.send([statusNoteOff, this.globalNoteVoice.note, 0]);
+      }
+      this.globalNoteVoice = null;
+    };
+
     for (const mapping of this.mappings) {
+      const outputMode = mapping.midiOutputMode ?? "cc";
+
       if (!mapping.active) {
+        if (outputMode === "note") {
+          releaseGlobalNoteIfOwner(mapping.id);
+          this.lastSent.delete(mapping.id);
+        }
         rows.push({
           mappingId: mapping.id,
           landmark: mapping.source,
           webcamValue: 0,
           midiValue: 0,
+          outputMode,
           cc: mapping.midiCC,
         });
         continue;
       }
+
+      if (outputMode === "cc" && this.globalNoteVoice?.ownerMappingId === mapping.id) {
+        releaseGlobalNoteIfOwner(mapping.id);
+      }
+
       const source = landmarks[mapping.source];
       let input = 0;
       let canCompute = false;
@@ -420,11 +504,16 @@ export class WorkerRuntimeEngine {
       }
 
       if (!canCompute) {
+        if (outputMode === "note") {
+          releaseGlobalNoteIfOwner(mapping.id);
+          this.lastSent.delete(mapping.id);
+        }
         rows.push({
           mappingId: mapping.id,
           landmark: mapping.source,
           webcamValue: 0,
           midiValue: 0,
+          outputMode,
           cc: mapping.midiCC,
         });
         continue;
@@ -445,13 +534,37 @@ export class WorkerRuntimeEngine {
         landmark: mapping.source,
         webcamValue: input,
         midiValue,
+        outputMode,
         cc: mapping.midiCC,
       });
 
-      if (out && this.lastSent.get(mapping.id) !== midiValue) {
-        out.send([status, mapping.midiCC, midiValue]);
-        this.lastSent.set(mapping.id, midiValue);
+      if (!out) continue;
+
+      if (outputMode === "cc") {
+        if (this.lastSent.get(mapping.id) !== midiValue) {
+          out.send([statusCC, mapping.midiCC, midiValue]);
+          this.lastSent.set(mapping.id, midiValue);
+        }
+        continue;
       }
+
+      const noteN = midiValue;
+      const prevSent = this.lastSent.get(mapping.id);
+      if (prevSent === noteN) continue;
+
+      if (this.globalNoteVoice && this.globalNoteVoice.note !== noteN) {
+        out.send([statusNoteOff, this.globalNoteVoice.note, 0]);
+      }
+
+      const needNoteOn =
+        !this.globalNoteVoice ||
+        this.globalNoteVoice.note !== noteN ||
+        this.globalNoteVoice.ownerMappingId !== mapping.id;
+      if (needNoteOn) {
+        out.send([statusNoteOn, noteN, NOTE_VELOCITY]);
+      }
+      this.globalNoteVoice = { note: noteN, ownerMappingId: mapping.id };
+      this.lastSent.set(mapping.id, noteN);
     }
     return rows;
   }

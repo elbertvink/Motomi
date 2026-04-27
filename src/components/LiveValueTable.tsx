@@ -18,6 +18,7 @@ function liveRowsDataEqual(a: RuntimeLiveRow[], b: RuntimeLiveRow[]) {
       x.mappingId !== y.mappingId ||
       x.landmark !== y.landmark ||
       x.cc !== y.cc ||
+      x.outputMode !== y.outputMode ||
       x.midiValue !== y.midiValue ||
       x.webcamValue !== y.webcamValue
     ) {
@@ -67,7 +68,7 @@ function LiveValueTableInner({ rows, running }: LiveValueTableProps) {
               <tr className="border-b border-border text-left font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
                 <th className="px-4 py-2 font-normal">Landmark</th>
                 <th className="px-4 py-2 font-normal">Webcam value</th>
-                <th className="px-4 py-2 font-normal">CC</th>
+                <th className="px-4 py-2 font-normal">Target</th>
                 <th className="px-4 py-2 font-normal text-right">MIDI output</th>
               </tr>
             </thead>
@@ -81,16 +82,22 @@ function LiveValueTableInner({ rows, running }: LiveValueTableProps) {
                   <td className="px-4 py-2.5 font-mono text-muted-foreground">
                     {v.webcamValue.toFixed(3)}
                   </td>
-                  <td className="px-4 py-2.5 font-mono text-muted-foreground">CC {v.cc}</td>
+                  <td className="px-4 py-2.5 font-mono text-muted-foreground">
+                    {v.outputMode === "note" ? "Note" : `CC ${v.cc}`}
+                  </td>
                   <td className="px-4 py-2.5 text-right">
                     <div className="inline-flex items-center gap-2">
                       <span className="relative h-1.5 w-24 overflow-hidden rounded-full bg-input">
                         <span
                           className="absolute inset-y-0 left-0 rounded-full bg-gradient-primary"
-                          style={{ width: `${(v.midiValue / 127) * 100}%` }}
+                          style={{
+                            width: `${(v.midiValue / 127) * 100}%`,
+                          }}
                         />
                       </span>
-                      <span className="font-mono text-foreground w-8 text-right">{v.midiValue}</span>
+                      <span className="font-mono text-foreground w-8 text-right">
+                        {v.midiValue}
+                      </span>
                     </div>
                   </td>
                 </tr>

@@ -16,7 +16,11 @@ import { MappingCard } from "@/components/MappingCard";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { LiveValueTable } from "@/components/LiveValueTable";
 import { CalibrationDialog } from "@/components/CalibrationDialog";
-import { getCachedInitialAppState, savePersistedAppState } from "@/lib/app-persistence";
+import {
+  getHydrationSafeInitialAppState,
+  loadPersistedAppState,
+  savePersistedAppState,
+} from "@/lib/app-persistence";
 import {
   LANDMARKS,
   defaultMappingTitleFromSource,
@@ -55,6 +59,7 @@ function mappingsRuntimeSignature(mappings: Mapping[]): string {
         m.source,
         m.axis,
         m.distanceTo ?? "",
+        m.midiOutputMode,
         m.midiCC,
         m.midiMin,
         m.midiMax,
@@ -65,16 +70,38 @@ function mappingsRuntimeSignature(mappings: Mapping[]): string {
     .join("\n");
 }
 
+function settingsRuntimeSignature(settings: {
+  webcamId: string | null;
+  midiOutputId: string | null;
+  midiChannel: number;
+  tracking: { face: boolean; hands: boolean; body: boolean };
+  landmarkView: "all" | "mapped";
+}): string {
+  return [
+    settings.webcamId ?? "",
+    settings.midiOutputId ?? "",
+    settings.midiChannel,
+    Number(settings.tracking.face),
+    Number(settings.tracking.hands),
+    Number(settings.tracking.body),
+    settings.landmarkView,
+  ].join("|");
+}
+
 function Index() {
   const [hydrated, setHydrated] = useState(false);
   const workerMode = hydrated && isWorkerRuntimeMode();
   const { runtimeState, sendCommand, synced, cameraStream } = useRuntimeBridge();
-  const [mappings, setMappings] = useState<Mapping[]>(() => getCachedInitialAppState().mappings);
+  const [mappings, setMappings] = useState<Mapping[]>(
+    () => getHydrationSafeInitialAppState().mappings,
+  );
   const mappingsRef = useRef(mappings);
   mappingsRef.current = mappings;
   const mappingsStageSig = mappingsStageSignature(mappings);
   const mappingsRuntimeSig = mappingsRuntimeSignature(mappings);
-  const [settings, setSettings] = useState(() => getCachedInitialAppState().settings);
+  const [settings, setSettings] = useState(() => getHydrationSafeInitialAppState().settings);
+  const settingsSig = settingsRuntimeSignature(settings);
+  const lastSentSettingsSigRef = useRef<string | null>(null);
   const [running, setRunning] = useState(true);
 
   const [calibOpen, setCalibOpen] = useState(false);
@@ -103,6 +130,7 @@ function Index() {
         source: "hand.left_index",
         axis: "x",
         valueRangeByAxis: defaultValueRangeByAxis(),
+        midiOutputMode: "cc",
         midiCC: 1,
         midiMin: 0,
         midiMax: 127,
@@ -112,13 +140,16 @@ function Index() {
     ]);
   }, []);
 
-  const requestCalibrate = useCallback((mappingId: string, bound: "min" | "max", axis: ValueAxis) => {
-    const m = mappingsRef.current.find((x) => x.id === mappingId);
-    if (!m) return;
-    const lm = axis === "distance" ? (m.distanceTo ?? m.source) : m.source;
-    setCalibCtx({ mappingId, bound, axis, landmark: lm });
-    setCalibOpen(true);
-  }, []);
+  const requestCalibrate = useCallback(
+    (mappingId: string, bound: "min" | "max", axis: ValueAxis) => {
+      const m = mappingsRef.current.find((x) => x.id === mappingId);
+      if (!m) return;
+      const lm = axis === "distance" ? (m.distanceTo ?? m.source) : m.source;
+      setCalibCtx({ mappingId, bound, axis, landmark: lm });
+      setCalibOpen(true);
+    },
+    [],
+  );
 
   const handleCalibConfirm = useCallback(
     (value: number) => {
@@ -140,6 +171,11 @@ function Index() {
   }, []);
 
   useEffect(() => {
+    const p = loadPersistedAppState();
+    if (p) {
+      setMappings(p.mappings);
+      setSettings(p.settings);
+    }
     setHydrated(true);
   }, []);
 
@@ -149,14 +185,22 @@ function Index() {
   }, [mappings, settings]);
 
   useEffect(() => {
-    if (settings.webcamId || runtimeState.webcams.length === 0) return;
-    setSettings((prev) => ({ ...prev, webcamId: runtimeState.webcams[0].id }));
+    if (runtimeState.webcams.length === 0) return;
+    const nextWebcamId = settings.webcamId || runtimeState.webcams[0].id;
+    if (settings.webcamId === nextWebcamId) return;
+    setSettings((prev) =>
+      prev.webcamId === nextWebcamId ? prev : { ...prev, webcamId: nextWebcamId },
+    );
   }, [runtimeState.webcams, settings.webcamId]);
 
   useEffect(() => {
-    if (settings.midiOutputId || runtimeState.midiOutputs.length === 0) return;
+    if (runtimeState.midiOutputs.length === 0) return;
     const iac = runtimeState.midiOutputs.find((d) => isLikelyIacMidiPort(d.label));
-    setSettings((prev) => ({ ...prev, midiOutputId: (iac ?? runtimeState.midiOutputs[0]).id }));
+    const nextMidiOutputId = settings.midiOutputId || (iac ?? runtimeState.midiOutputs[0]).id;
+    if (settings.midiOutputId === nextMidiOutputId) return;
+    setSettings((prev) =>
+      prev.midiOutputId === nextMidiOutputId ? prev : { ...prev, midiOutputId: nextMidiOutputId },
+    );
   }, [runtimeState.midiOutputs, settings.midiOutputId]);
 
   useEffect(() => {
@@ -167,8 +211,10 @@ function Index() {
   }, [mappings, sendCommand]);
 
   useEffect(() => {
+    if (lastSentSettingsSigRef.current === settingsSig) return;
+    lastSentSettingsSigRef.current = settingsSig;
     sendSettings(sendCommand, settings);
-  }, [settings, sendCommand]);
+  }, [sendCommand, settings, settingsSig]);
 
   useEffect(() => {
     sendCommand({ type: running ? "runtime:start" : "runtime:stop" });
@@ -180,6 +226,7 @@ function Index() {
   useEffect(() => {
     if (!synced) return;
     sendMappings(sendCommand, mappings);
+    lastSentSettingsSigRef.current = settingsSig;
     sendSettings(sendCommand, settings);
     sendCommand({ type: running ? "runtime:start" : "runtime:stop" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -236,7 +283,11 @@ function Index() {
       x: point.x,
       y: point.y,
       label: lm.label,
-      sublabel: `Webcam ${Number(liveRow?.webcamValue ?? 0).toFixed(3)} · MIDI ${Math.round(liveRow?.midiValue ?? 0)}`,
+      sublabel: `Webcam ${Number(liveRow?.webcamValue ?? 0).toFixed(3)} · ${
+        liveRow?.outputMode === "note"
+          ? `Note ${Math.round(liveRow?.midiValue ?? 0)}`
+          : `MIDI ${Math.round(liveRow?.midiValue ?? 0)}`
+      }`,
     };
   }, [mappingsStageSig, runtimeState.landmarks, liveRowByMappingId]);
 
@@ -257,6 +308,11 @@ function Index() {
     if (axis === "z") return source.z;
     return source.y;
   }, [calibCtx, mappingsRuntimeSig, runtimeState.landmarks]);
+
+  // Keep SSR and initial client render identical to avoid hydration mismatches
+  // from interactive Radix components (Select/Collapsible/Tabs) while client
+  // state (persistence/runtime bridge) initializes.
+  if (!hydrated) return null;
 
   if (workerMode) return null;
 
@@ -313,13 +369,13 @@ function Index() {
                   <ToggleGroup
                     type="single"
                     value={settings.landmarkView}
-                    onValueChange={(v) =>
-                      v &&
+                    onValueChange={(v) => {
+                      if (!v) return;
                       setSettings((prev) => ({
                         ...prev,
                         landmarkView: v as typeof prev.landmarkView,
-                      }))
-                    }
+                      }));
+                    }}
                     variant="default"
                     size="sm"
                     className="flex w-max max-w-full gap-0 overflow-hidden rounded-xl bg-neutral-100/95 p-[3px] dark:bg-zinc-800/95"

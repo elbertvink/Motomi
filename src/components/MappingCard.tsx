@@ -36,6 +36,11 @@ const AXES: { value: ValueAxis; label: string }[] = [
   { value: "distance", label: "Distance to" },
 ];
 
+const MIDI_OUTPUT_MODES: { value: Mapping["midiOutputMode"]; label: string }[] = [
+  { value: "cc", label: "CC" },
+  { value: "note", label: "Note" },
+];
+
 function MappingCardInner({
   mapping,
   index,
@@ -56,7 +61,11 @@ function MappingCardInner({
     nameDraft.trim() || defaultMappingTitleFromSource(source);
 
   const patch = (partial: Partial<Mapping>) =>
-    onChange({ ...mapping, ...partial, name: committedName((partial.source ?? mapping.source) as Mapping["source"]) });
+    onChange({
+      ...mapping,
+      ...partial,
+      name: committedName((partial.source ?? mapping.source) as Mapping["source"]),
+    });
 
   return (
     <Collapsible
@@ -118,10 +127,7 @@ function MappingCardInner({
           >
             {mapping.active ? "Active" : "Off"}
           </span>
-          <Switch
-            checked={mapping.active}
-            onCheckedChange={(v) => patch({ active: v })}
-          />
+          <Switch checked={mapping.active} onCheckedChange={(v) => patch({ active: v })} />
           <Button
             size="icon"
             variant="ghost"
@@ -138,62 +144,23 @@ function MappingCardInner({
       </div>
 
       <CollapsibleContent className="overflow-hidden">
-      {/* SOURCE */}
-      <div className="rounded-lg border border-border bg-surface p-3">
-        <SectionLabel>Source</SectionLabel>
-        <div className="mt-2">
-        <Select
-          value={mapping.source}
-          onValueChange={(v) => {
-            const next = mappingWithNewSource(
-              { ...mapping, name: committedName() },
-              v as Mapping["source"],
-            );
-            onChange(next);
-            setNameDraft(next.name);
-          }}
-        >
-            <SelectTrigger className="h-9 w-full bg-input">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {LANDMARKS.map((l) => (
-                <SelectItem key={l.id} value={l.id}>
-                  {l.group} · {l.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="mt-4">
-          <SectionLabel>Value</SectionLabel>
-          <div className="mt-2 inline-flex rounded-lg bg-input p-1">
-            {AXES.map((a) => (
-              <button
-                key={a.value}
-                onClick={() => patch({ axis: a.value })}
-                className={cn(
-                  "cursor-pointer rounded-md px-3 py-1 font-mono text-[11px] uppercase tracking-wider transition-all",
-                  mapping.axis === a.value
-                    ? "bg-primary text-primary-foreground shadow-glow"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                {a.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {isDistance && (
-          <div className="mt-3">
+        {/* SOURCE */}
+        <div className="rounded-lg border border-border bg-surface p-3">
+          <SectionLabel>Source</SectionLabel>
+          <div className="mt-2">
             <Select
-              value={mapping.distanceTo ?? mapping.source}
-              onValueChange={(v) => patch({ distanceTo: v as Mapping["source"] })}
+              value={mapping.source}
+              onValueChange={(v) => {
+                const next = mappingWithNewSource(
+                  { ...mapping, name: committedName() },
+                  v as Mapping["source"],
+                );
+                onChange(next);
+                setNameDraft(next.name);
+              }}
             >
               <SelectTrigger className="h-9 w-full bg-input">
-                <SelectValue placeholder="Distance to..." />
+                <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {LANDMARKS.map((l) => (
@@ -204,85 +171,166 @@ function MappingCardInner({
               </SelectContent>
             </Select>
           </div>
-        )}
 
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          <CalibratedField
-            label={isDistance ? "Min dist" : "Min value"}
-            value={range.min}
-          onValueChange={(next) =>
-            onChange(patchMappingAxisRange({ ...mapping, name: committedName() }, mapping.axis, { min: next }))
-          }
-            onSet={() => onRequestCalibrate(mapping.id, "min", mapping.axis)}
-            showSet={!isDistance}
-          />
-          <CalibratedField
-            label={isDistance ? "Max dist" : "Max value"}
-            value={range.max}
-          onValueChange={(next) =>
-            onChange(patchMappingAxisRange({ ...mapping, name: committedName() }, mapping.axis, { max: next }))
-          }
-            onSet={() => onRequestCalibrate(mapping.id, "max", mapping.axis)}
-            showSet={!isDistance}
-          />
-        </div>
-      </div>
-
-      {/* OUTPUT */}
-      <div className="mt-5 rounded-lg border border-border bg-surface p-3">
-        <SectionLabel>Output</SectionLabel>
-        <div className="mt-2 flex items-center justify-between">
-          <span className="font-mono text-xs text-muted-foreground">MIDI CC</span>
-          <Select
-            value={String(mapping.midiCC)}
-            onValueChange={(v) => patch({ midiCC: Number(v) })}
-          >
-            <SelectTrigger className="h-8 min-w-[4.5rem] bg-input font-mono text-xs">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent className="max-h-60">
-              {Array.from({ length: 128 }, (_, n) => n).map((cc) => (
-                <SelectItem key={cc} value={String(cc)} className="font-mono">
-                  CC {cc}
-                </SelectItem>
+          <div className="mt-4">
+            <SectionLabel>Value</SectionLabel>
+            <div className="mt-2 inline-flex rounded-lg bg-input p-1">
+              {AXES.map((a) => (
+                <button
+                  key={a.value}
+                  onClick={() => patch({ axis: a.value })}
+                  className={cn(
+                    "cursor-pointer rounded-md px-3 py-1 font-mono text-[11px] uppercase tracking-wider transition-all",
+                    mapping.axis === a.value
+                      ? "bg-primary text-primary-foreground shadow-glow"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  {a.label}
+                </button>
               ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div className="mt-4">
-          <div className="mb-1 flex justify-between font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-            <span>Min · Max output</span>
-            <span className="text-foreground/80">
-              {mapping.midiMin} – {mapping.midiMax}
-            </span>
+            </div>
           </div>
-          <Slider
-            value={[mapping.midiMin, mapping.midiMax]}
-            min={0}
-            max={127}
-            step={1}
-            onValueChange={([a, b]) => patch({ midiMin: a, midiMax: b })}
-          />
-        </div>
 
-        <div className="mt-4">
-          <div className="mb-1 flex justify-between font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
-            <span>Smoothing</span>
-            <span className="text-foreground/80">
-              {mapping.smoothing < 33 ? "Low" : mapping.smoothing < 66 ? "Mid" : "High"}
-            </span>
+          {isDistance && (
+            <div className="mt-3">
+              <Select
+                value={mapping.distanceTo ?? mapping.source}
+                onValueChange={(v) => patch({ distanceTo: v as Mapping["source"] })}
+              >
+                <SelectTrigger className="h-9 w-full bg-input">
+                  <SelectValue placeholder="Distance to..." />
+                </SelectTrigger>
+                <SelectContent>
+                  {LANDMARKS.map((l) => (
+                    <SelectItem key={l.id} value={l.id}>
+                      {l.group} · {l.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="mt-4 grid grid-cols-2 gap-3">
+            <CalibratedField
+              label={isDistance ? "Min dist" : "Min value"}
+              value={range.min}
+              onValueChange={(next) =>
+                onChange(
+                  patchMappingAxisRange({ ...mapping, name: committedName() }, mapping.axis, {
+                    min: next,
+                  }),
+                )
+              }
+              onSet={() => onRequestCalibrate(mapping.id, "min", mapping.axis)}
+              showSet={!isDistance}
+            />
+            <CalibratedField
+              label={isDistance ? "Max dist" : "Max value"}
+              value={range.max}
+              onValueChange={(next) =>
+                onChange(
+                  patchMappingAxisRange({ ...mapping, name: committedName() }, mapping.axis, {
+                    max: next,
+                  }),
+                )
+              }
+              onSet={() => onRequestCalibrate(mapping.id, "max", mapping.axis)}
+              showSet={!isDistance}
+            />
           </div>
-          <Slider
-            value={[mapping.smoothing]}
-            min={0}
-            max={100}
-            step={1}
-            onValueChange={([v]) => patch({ smoothing: v })}
-          />
         </div>
-      </div>
 
+        {/* OUTPUT */}
+        <div className="mt-5 rounded-lg border border-border bg-surface p-3">
+          <SectionLabel>Output</SectionLabel>
+          <div className="mt-2 inline-flex rounded-lg bg-input p-1">
+            {MIDI_OUTPUT_MODES.map((mode) => (
+              <button
+                key={mode.value}
+                type="button"
+                onClick={() => {
+                  if (mode.value === mapping.midiOutputMode) return;
+                  if (mode.value === "note") {
+                    patch({ midiOutputMode: "note", midiMin: 21, midiMax: 108 });
+                  } else {
+                    patch({ midiOutputMode: "cc" });
+                  }
+                }}
+                className={cn(
+                  "cursor-pointer rounded-md px-3 py-1 font-mono text-[11px] uppercase tracking-wider transition-all",
+                  mapping.midiOutputMode === mode.value
+                    ? "bg-primary text-primary-foreground shadow-glow"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {mode.label}
+              </button>
+            ))}
+          </div>
+
+          {mapping.midiOutputMode === "cc" && (
+            <div className="mt-3 flex items-center justify-between">
+              <span className="font-mono text-xs text-muted-foreground">MIDI CC</span>
+              <Select
+                value={String(mapping.midiCC)}
+                onValueChange={(v) => patch({ midiCC: Number(v) })}
+              >
+                <SelectTrigger className="h-8 min-w-[4.5rem] bg-input font-mono text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="max-h-60">
+                  {Array.from({ length: 128 }, (_, n) => n).map((cc) => (
+                    <SelectItem key={cc} value={String(cc)} className="font-mono">
+                      CC {cc}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          <div className="mt-4">
+            <div className="mb-1 flex justify-between font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <span>
+                {mapping.midiOutputMode === "note" ? "Min · Max note" : "Min · Max output"}
+              </span>
+              <span className="text-foreground/80">
+                {mapping.midiMin} – {mapping.midiMax}
+              </span>
+            </div>
+            <Slider
+              value={[mapping.midiMin, mapping.midiMax]}
+              min={0}
+              max={127}
+              step={1}
+              onValueChange={([a, b]) => {
+                if (a === mapping.midiMin && b === mapping.midiMax) return;
+                patch({ midiMin: a, midiMax: b });
+              }}
+            />
+          </div>
+
+          <div className="mt-4">
+            <div className="mb-1 flex justify-between font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+              <span>Smoothing</span>
+              <span className="text-foreground/80">
+                {mapping.smoothing < 33 ? "Low" : mapping.smoothing < 66 ? "Mid" : "High"}
+              </span>
+            </div>
+            <Slider
+              value={[mapping.smoothing]}
+              min={0}
+              max={100}
+              step={1}
+              onValueChange={([v]) => {
+                if (v === mapping.smoothing) return;
+                patch({ smoothing: v });
+              }}
+            />
+          </div>
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );

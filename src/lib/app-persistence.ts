@@ -87,6 +87,7 @@ function normalizeMapping(raw: unknown): Mapping | null {
     distanceTo: typeof m.distanceTo === "string" ? (m.distanceTo as LandmarkId) : undefined,
     axis: m.axis as ValueAxis,
     valueRangeByAxis: normalizeValueRangeByAxis(m.valueRangeByAxis),
+    midiOutputMode: m.midiOutputMode === "note" ? "note" : "cc",
     midiCC: typeof m.midiCC === "number" && m.midiCC >= 0 && m.midiCC <= 127 ? m.midiCC : 1,
     midiMin: typeof m.midiMin === "number" ? Math.max(0, Math.min(127, m.midiMin)) : 0,
     midiMax: typeof m.midiMax === "number" ? Math.max(0, Math.min(127, m.midiMax)) : 127,
@@ -130,15 +131,16 @@ export function savePersistedAppState(mappings: Mapping[], settings: RuntimeSett
   }
 }
 
-let cachedInitial: { mappings: Mapping[]; settings: RuntimeSettings } | null = null;
-
-/** One-time read for `useState` initializers (single localStorage parse per page load). */
-export function getCachedInitialAppState(): { mappings: Mapping[]; settings: RuntimeSettings } {
-  if (cachedInitial) return cachedInitial;
-  const p = typeof window !== "undefined" ? loadPersistedAppState() : null;
-  cachedInitial = {
-    mappings: p?.mappings ?? cloneDefaultMappings(),
-    settings: p?.settings ?? cloneDefaultSettings(),
+/**
+ * Initial app state for `useState` — must match SSR output. Do not read localStorage here;
+ * merge persistence in a client `useEffect` after mount to avoid hydration mismatches.
+ */
+export function getHydrationSafeInitialAppState(): {
+  mappings: Mapping[];
+  settings: RuntimeSettings;
+} {
+  return {
+    mappings: cloneDefaultMappings(),
+    settings: cloneDefaultSettings(),
   };
-  return cachedInitial;
 }

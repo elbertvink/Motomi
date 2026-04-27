@@ -1,4 +1,4 @@
-import type { LandmarkId, Mapping } from "@/lib/mock-data";
+import type { LandmarkId, Mapping, MidiOutputMode } from "@/lib/mock-data";
 
 export interface DeviceInfo {
   id: string;
@@ -33,6 +33,7 @@ export interface RuntimeLiveRow {
   landmark: LandmarkId;
   webcamValue: number;
   midiValue: number;
+  outputMode: MidiOutputMode;
   cc: number;
 }
 

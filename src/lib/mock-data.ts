@@ -131,6 +131,8 @@ export function patchMappingAxisRange(
   };
 }
 
+export type MidiOutputMode = "cc" | "note";
+
 export interface Mapping {
   id: string;
   name: string;
@@ -140,6 +142,7 @@ export interface Mapping {
   distanceTo?: LandmarkId;
   axis: ValueAxis;
   valueRangeByAxis: Record<ValueAxis, AxisValueRange>;
+  midiOutputMode: MidiOutputMode;
   midiCC: number;
   midiMin: number;
   midiMax: number;
@@ -157,6 +160,7 @@ export const DEFAULT_MAPPINGS: Mapping[] = [
     valueRangeByAxis: defaultValueRangeByAxis({
       x: { min: 0.2, max: 0.8 },
     }),
+    midiOutputMode: "cc",
     midiCC: 1,
     midiMin: 0,
     midiMax: 127,
