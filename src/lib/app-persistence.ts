@@ -27,7 +27,7 @@ type PersistedV1 = {
   settings: unknown;
 };
 
-const AXES: ValueAxis[] = ["x", "y", "z", "distance"];
+const AXES: ValueAxis[] = ["x", "y", "distance"];
 
 function normalizeValueRangeByAxis(raw: unknown): Mapping["valueRangeByAxis"] {
   const base = defaultValueRangeByAxis();
@@ -77,6 +77,7 @@ function normalizeMapping(raw: unknown): Mapping | null {
   if (typeof m.id !== "string" || typeof m.source !== "string" || typeof m.axis !== "string") {
     return null;
   }
+  const axis = m.axis === "x" || m.axis === "y" || m.axis === "distance" ? m.axis : "y";
   const name = typeof m.name === "string" ? m.name : "Mapping";
   const active = typeof m.active === "boolean" ? m.active : true;
   return {
@@ -85,7 +86,7 @@ function normalizeMapping(raw: unknown): Mapping | null {
     active,
     source: m.source as LandmarkId,
     distanceTo: typeof m.distanceTo === "string" ? (m.distanceTo as LandmarkId) : undefined,
-    axis: m.axis as ValueAxis,
+    axis,
     valueRangeByAxis: normalizeValueRangeByAxis(m.valueRangeByAxis),
     midiOutputMode: m.midiOutputMode === "note" ? "note" : "cc",
     midiCC: typeof m.midiCC === "number" && m.midiCC >= 0 && m.midiCC <= 127 ? m.midiCC : 1,
@@ -105,11 +106,11 @@ function normalizeMappings(arr: unknown): Mapping[] {
   return out;
 }
 
-export function loadPersistedAppState(): { mappings: Mapping[]; settings: RuntimeSettings } | null {
-  if (typeof window === "undefined") return null;
+export function parsePersistedAppState(raw: string): {
+  mappings: Mapping[];
+  settings: RuntimeSettings;
+} | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<PersistedV1>;
     if (parsed.version !== 1) return null;
     const mappings = normalizeMappings(parsed.mappings ?? []);
@@ -121,10 +122,28 @@ export function loadPersistedAppState(): { mappings: Mapping[]; settings: Runtim
   }
 }
 
+export function createPersistedAppStatePayload(
+  mappings: Mapping[],
+  settings: RuntimeSettings,
+): PersistedV1 {
+  return { version: 1, mappings, settings };
+}
+
+export function loadPersistedAppState(): { mappings: Mapping[]; settings: RuntimeSettings } | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    return parsePersistedAppState(raw);
+  } catch {
+    return null;
+  }
+}
+
 export function savePersistedAppState(mappings: Mapping[], settings: RuntimeSettings) {
   if (typeof window === "undefined") return;
   try {
-    const payload: PersistedV1 = { version: 1, mappings, settings };
+    const payload = createPersistedAppStatePayload(mappings, settings);
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch {
     // quota / private mode

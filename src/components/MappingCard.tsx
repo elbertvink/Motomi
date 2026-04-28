@@ -32,7 +32,6 @@ export interface MappingCardProps {
 const AXES: { value: ValueAxis; label: string }[] = [
   { value: "x", label: "X-axis" },
   { value: "y", label: "Y-axis" },
-  { value: "z", label: "Z-axis" },
   { value: "distance", label: "Distance to" },
 ];
 
@@ -79,14 +78,14 @@ function MappingCardInner({
     >
       {/* Header */}
       <div className="mb-4 flex items-center justify-between group-data-[state=closed]/collapsible:mb-0">
-        <div className="flex min-w-0 flex-1 items-center gap-2 pr-2">
+        <div className="flex min-w-0 flex-1 items-start gap-2 pr-2">
           <CollapsibleTrigger asChild>
             <button
               type="button"
               aria-label="Show or hide mapping details"
               title="Show or hide mapping details"
               className={cn(
-                "-m-0.5 inline-flex shrink-0 items-center justify-center rounded-md p-0.5",
+                "-m-0.5 -mt-1 inline-flex shrink-0 self-start items-center justify-center rounded-md p-0.5 cursor-pointer",
                 "text-muted-foreground outline-none transition-colors hover:bg-muted/80 hover:text-foreground",
                 "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card",
               )}
@@ -94,29 +93,36 @@ function MappingCardInner({
               <ChevronDown className="h-4 w-4 shrink-0 transition-transform duration-200 group-data-[state=closed]/collapsible:-rotate-90" />
             </button>
           </CollapsibleTrigger>
-          <span className="shrink-0 font-mono text-[10px] uppercase tracking-[0.18em] text-muted-foreground">
-            Mapping {String(index + 1).padStart(2, "0")}
-          </span>
-          <input
-            type="text"
-            aria-label="Mapping name"
-            value={nameDraft}
-            onChange={(e) => setNameDraft(e.target.value)}
-            onBlur={() => {
-              const name = committedName();
-              setNameDraft(name);
-              if (name !== mapping.name) onChange({ ...mapping, name });
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") (e.target as HTMLInputElement).blur();
-            }}
-            className={cn(
-              "min-w-0 flex-1 border-b-2 border-transparent bg-transparent px-0.5 text-sm font-bold text-foreground outline-none",
-              "transition-[border-color] duration-150 placeholder:text-muted-foreground",
-              "hover:border-foreground/35 focus:border-primary",
-            )}
-            placeholder={defaultMappingTitleFromSource(mapping.source)}
-          />
+          <div className="min-w-0 flex-1">
+            <span className="block shrink-0 font-mono text-[10px] uppercase tracking-[0.18em] leading-none text-muted-foreground">
+              Mapping {String(index + 1).padStart(2, "0")}
+            </span>
+            <input
+              type="text"
+              aria-label="Mapping name"
+              value={nameDraft}
+              onChange={(e) => {
+                const nextDraft = e.target.value;
+                setNameDraft(nextDraft);
+                const nextName = nextDraft.trim() || defaultMappingTitleFromSource(mapping.source);
+                if (nextName !== mapping.name) onChange({ ...mapping, name: nextName });
+              }}
+              onBlur={() => {
+                const name = committedName();
+                setNameDraft(name);
+                if (name !== mapping.name) onChange({ ...mapping, name });
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") (e.target as HTMLInputElement).blur();
+              }}
+              className={cn(
+                "mt-0.5 w-full min-w-0 border-b-2 border-transparent bg-transparent px-0.5 text-left text-sm font-bold leading-tight text-foreground outline-none",
+                "transition-[border-color] duration-150 placeholder:text-muted-foreground",
+                "hover:border-foreground/35 focus:border-primary",
+              )}
+              placeholder={defaultMappingTitleFromSource(mapping.source)}
+            />
+          </div>
         </div>
         <div className="flex items-center gap-2">
           <span

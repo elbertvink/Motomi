@@ -94,7 +94,7 @@ export const SKELETON_BONES: [LandmarkId, LandmarkId][] = [
   ["hand.right_palm", "hand.right_pinky"],
 ];
 
-export type ValueAxis = "x" | "y" | "z" | "distance";
+export type ValueAxis = "x" | "y" | "distance";
 
 export interface AxisValueRange {
   min: number;
@@ -111,7 +111,6 @@ export function defaultValueRangeByAxis(
   return {
     x: perAxis?.x ? { ...perAxis.x } : { ...DEFAULT_XYZ },
     y: perAxis?.y ? { ...perAxis.y } : { ...DEFAULT_XYZ },
-    z: perAxis?.z ? { ...perAxis.z } : { ...DEFAULT_XYZ },
     distance: perAxis?.distance ? { ...perAxis.distance } : { ...DEFAULT_DIST },
   };
 }

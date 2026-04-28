@@ -188,6 +188,8 @@ export class WorkerRuntimeEngine {
           this.globalNoteVoice = null;
         }
         this.mappings = command.mappings;
+        this.liveRows = this.processMappings(this.landmarks, { sendMidi: this.running });
+        this.emitState(true);
         break;
       }
       case "runtime:set-settings":
@@ -446,9 +448,13 @@ export class WorkerRuntimeEngine {
     this.emitState(false);
   };
 
-  private processMappings(landmarks: Partial<Record<LandmarkId, Point2D>>) {
+  private processMappings(
+    landmarks: Partial<Record<LandmarkId, Point2D>>,
+    options?: { sendMidi?: boolean },
+  ) {
     const rows: RuntimeLiveRow[] = [];
-    const out = this.getMidiOutput();
+    const sendMidi = options?.sendMidi ?? true;
+    const out = sendMidi ? this.getMidiOutput() : null;
     const ch = this.settings.midiChannel - 1;
     const statusCC = 0xb0 | ch;
     const statusNoteOn = 0x90 | ch;
@@ -473,7 +479,10 @@ export class WorkerRuntimeEngine {
         }
         rows.push({
           mappingId: mapping.id,
+          mappingName: mapping.name,
+          active: false,
           landmark: mapping.source,
+          valueType: mapping.axis,
           webcamValue: 0,
           midiValue: 0,
           outputMode,
@@ -499,7 +508,6 @@ export class WorkerRuntimeEngine {
       } else if (source) {
         if (mapping.axis === "x") input = mirrorX(source.x);
         else if (mapping.axis === "y") input = source.y;
-        else if (mapping.axis === "z") input = source.z;
         canCompute = true;
       }
 
@@ -510,7 +518,10 @@ export class WorkerRuntimeEngine {
         }
         rows.push({
           mappingId: mapping.id,
+          mappingName: mapping.name,
+          active: true,
           landmark: mapping.source,
+          valueType: mapping.axis,
           webcamValue: 0,
           midiValue: 0,
           outputMode,
@@ -531,7 +542,10 @@ export class WorkerRuntimeEngine {
 
       rows.push({
         mappingId: mapping.id,
+        mappingName: mapping.name,
+        active: true,
         landmark: mapping.source,
+        valueType: mapping.axis,
         webcamValue: input,
         midiValue,
         outputMode,

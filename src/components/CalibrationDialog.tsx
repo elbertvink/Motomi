@@ -27,7 +27,6 @@ interface CalibrationDialogProps {
 const AXIS_LABEL: Record<ValueAxis, string> = {
   x: "X-axis",
   y: "Y-axis",
-  z: "Z-axis",
   distance: "Distance",
 };
 
