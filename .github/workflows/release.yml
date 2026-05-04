@@ -30,7 +30,7 @@ jobs:
         run: npm ci
 
       - name: Build + package (macOS)
-        run: npm run build:electron && npx electron-builder --mac --publish never
+        run: npm run build:electron && npx electron-builder --mac
 
       - name: Upload assets to GitHub Release (macOS)
         env:
@@ -55,7 +55,7 @@ jobs:
         run: npm ci
 
       - name: Build + package (Windows)
-        run: npm run build:electron && npx electron-builder --win nsis --publish never
+        run: npm run build:electron && npx electron-builder --win nsis
 
       - name: Upload assets to GitHub Release (Windows)
         env:
