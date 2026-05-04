@@ -1,6 +1,6 @@
-# Body MIDI Studio
+# Motomi
 
-Motion-to-MIDI desktop studio built with React, Vite, and Electron.  
+Motomi is a motion-to-MIDI desktop studio built with React, Vite, and Electron.  
 It tracks body, hand, and face landmarks from your webcam and maps them to live MIDI output.
 
 ## Features
@@ -52,11 +52,34 @@ npm run dev:electron
 
 ## Build
 
-Build web/electron renderer:
+Build web/electron renderer (TanStack Start / Cloudflare-oriented client + server output):
 
 ```bash
 npm run build
 ```
+
+### Static site for `birdseye.studio/tools/motomi`
+
+Production build with base path `/tools/motomi/` (client-only SPA in `dist-web/`):
+
+```bash
+npm run build:web
+```
+
+Upload **everything inside** `dist-web/` to the directory on your server that is exposed as  
+`https://birdseye.studio/tools/motomi/`  
+(so `index.html` ends up at `.../tools/motomi/index.html`, next to the `assets/` folder).
+
+To use a different URL path, change the `BASE` constant in `vite.static.config.ts` and rebuild.
+
+**Local check** (folder layout must match the URL path):
+
+```bash
+mkdir -p /tmp/motomi-preview/tools/motomi && cp -R dist-web/* /tmp/motomi-preview/tools/motomi/
+cd /tmp/motomi-preview && python3 -m http.server 8765
+```
+
+Then open `http://localhost:8765/tools/motomi/` in a browser.
 
 Create macOS distributables (DMG + ZIP):
 

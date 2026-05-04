@@ -1,4 +1,4 @@
-import { createRouter, useRouter } from "@tanstack/react-router";
+import { createRouter, Link, useRouter } from "@tanstack/react-router";
 import { routeTree } from "./routeTree.gen";
 
 function DefaultErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
@@ -42,21 +42,28 @@ function DefaultErrorComponent({ error, reset }: { error: Error; reset: () => vo
           >
             Try again
           </button>
-          <a
-            href="/"
+          <Link
+            to="/"
             className="inline-flex cursor-pointer items-center justify-center rounded-md border border-input bg-background px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-accent"
           >
             Go home
-          </a>
+          </Link>
         </div>
       </div>
     </div>
   );
 }
 
+function routerBasepath(): string | undefined {
+  const base = import.meta.env.BASE_URL;
+  if (base === "/" || base === "") return undefined;
+  return base.endsWith("/") ? base.slice(0, -1) : base;
+}
+
 export const getRouter = () => {
   const router = createRouter({
     routeTree,
+    basepath: routerBasepath(),
     context: {},
     scrollRestoration: true,
     defaultPreloadStaleTime: 0,

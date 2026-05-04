@@ -401,9 +401,7 @@ function Index() {
               <Activity className="h-4 w-4 text-primary-foreground" />
             </div>
             <div className="flex items-center gap-3">
-              <h1 className="text-sm font-semibold tracking-tight text-foreground">
-                Motion <span className="text-primary">→</span> MIDI
-              </h1>
+              <h1 className="text-sm font-semibold tracking-tight text-foreground">Motomi</h1>
               <Button variant="outline" size="sm" className="gap-2" onClick={handleSaveToFile}>
                 <Save className="h-3.5 w-3.5" />
                 Save
