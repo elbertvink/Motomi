@@ -1,7 +1,9 @@
-# Body MIDI Studio
+# Motomi
 
-Motion-to-MIDI desktop studio built with React, Vite, and Electron.  
+Motomi is a motion-to-MIDI desktop studio built with React, Vite, and Electron.  
 It tracks body, hand, and face landmarks from your webcam and maps them to live MIDI output.
+
+Repository: `https://github.com/elbertvink/Motomi`
 
 ## Features
 
@@ -73,6 +75,6 @@ npm run format
 
 ## Notes
 
-- App state is persisted in local storage (`body-midi-studio:v1`).
+- App state is persisted in local storage (`motomi:v1`).
 - You can also export/import project mappings and settings as JSON from the UI.
 

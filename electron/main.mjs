@@ -100,7 +100,7 @@ async function createUiWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
-      additionalArguments: ["--motion-midi-role=ui"],
+      additionalArguments: ["--motomi-role=ui"],
     },
   });
 
@@ -127,7 +127,7 @@ async function createWorkerWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
-      additionalArguments: ["--motion-midi-role=worker"],
+      additionalArguments: ["--motomi-role=worker"],
     },
   });
 

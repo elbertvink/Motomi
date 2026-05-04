@@ -31,14 +31,14 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Motion → MIDI · Webcam Body Tracking to MIDI" },
+      { title: "Motomi · Motion to MIDI" },
       {
         name: "description",
         content:
           "Turn body, face, and hand motion from your webcam into expressive MIDI signals in real time.",
       },
-      { name: "author", content: "Motion → MIDI" },
-      { property: "og:title", content: "Motion → MIDI" },
+      { name: "author", content: "Motomi" },
+      { property: "og:title", content: "Motomi" },
       { property: "og:description", content: "Turn body motion into MIDI in real time." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },

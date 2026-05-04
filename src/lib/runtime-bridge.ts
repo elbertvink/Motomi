@@ -78,7 +78,7 @@ export function useRuntimeBridge(): RuntimeBridgeResult {
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const [, setStreamRevision] = useState(0);
 
-  const isElectron = typeof window !== "undefined" && Boolean(window.motionMidi?.isElectron);
+  const isElectron = typeof window !== "undefined" && Boolean(window.motomi?.isElectron);
 
   const sendRef = useRef<((cmd: RuntimeCommand) => void) | null>(null);
 
@@ -90,7 +90,7 @@ export function useRuntimeBridge(): RuntimeBridgeResult {
     if (isWorkerRuntimeMode()) return;
 
     // Snapshot bridge at effect time to keep the dep array stable.
-    const bridge = typeof window !== "undefined" ? window.motionMidi : undefined;
+    const bridge = typeof window !== "undefined" ? window.motomi : undefined;
     const electron = Boolean(bridge?.isElectron);
 
     if (electron && bridge && bridge.role === "ui") {
