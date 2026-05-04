@@ -4,12 +4,6 @@ on:
   push:
     tags:
       - "v*"
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: "Tag to build/upload (e.g. v0.1.0)"
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -30,15 +24,9 @@ jobs:
         run: npm ci
 
       - name: Build + package (macOS)
-        run: npm run build:electron && npx electron-builder --mac
-
-      - name: Upload assets to GitHub Release (macOS)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          TAG="${{ github.ref_name }}"
-          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
-          gh release upload "$TAG" release/* --clobber --repo "${{ github.repository }}"
+        run: npm run build:electron && npx electron-builder --mac --publish always
 
   build-windows:
     name: Windows (nsis)
@@ -55,14 +43,7 @@ jobs:
         run: npm ci
 
       - name: Build + package (Windows)
-        run: npm run build:electron && npx electron-builder --win nsis
-
-      - name: Upload assets to GitHub Release (Windows)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
-        run: |
-          TAG="${{ github.ref_name }}"
-          if [ -n "${{ inputs.tag }}" ]; then TAG="${{ inputs.tag }}"; fi
-          gh release upload "$TAG" release/* --clobber --repo "${{ github.repository }}"
+        run: npm run build:electron && npx electron-builder --win nsis --publish always
 
