@@ -8,8 +8,7 @@ import {
 import { DEFAULT_RUNTIME_SETTINGS } from "@/lib/runtime-constants";
 import type { RuntimeSettings } from "@/lib/runtime-types";
 
-const STORAGE_KEY = "motomi:v1";
-const LEGACY_STORAGE_KEY = "body-midi-studio:v1";
+const STORAGE_KEY = "body-midi-studio:v1";
 
 function cloneDefaultSettings(): RuntimeSettings {
   return {
@@ -134,20 +133,8 @@ export function loadPersistedAppState(): { mappings: Mapping[]; settings: Runtim
   if (typeof window === "undefined") return null;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return parsePersistedAppState(raw);
-
-    const legacy = localStorage.getItem(LEGACY_STORAGE_KEY);
-    if (!legacy) return null;
-    const parsed = parsePersistedAppState(legacy);
-    if (!parsed) return null;
-
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(createPersistedAppStatePayload(parsed.mappings, parsed.settings)));
-    } catch {
-      // quota / private mode
-    }
-
-    return parsed;
+    if (!raw) return null;
+    return parsePersistedAppState(raw);
   } catch {
     return null;
   }

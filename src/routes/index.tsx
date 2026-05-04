@@ -186,7 +186,7 @@ function Index() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `motomi-${timestamp}.json`;
+    a.download = `body-midi-studio-${timestamp}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -203,7 +203,7 @@ function Index() {
         const text = await file.text();
         const loaded = parsePersistedAppState(text);
         if (!loaded) {
-          toast.error("Invalid file format. Choose a Motomi JSON file.");
+          toast.error("Invalid file format. Choose a Body MIDI Studio JSON file.");
           return;
         }
         const shouldOverwrite = window.confirm(

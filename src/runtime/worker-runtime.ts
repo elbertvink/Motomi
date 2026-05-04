@@ -137,7 +137,7 @@ export class WorkerRuntimeEngine {
     return () => this.streamListeners.delete(listener);
   }
 
-  constructor(private bridge: NonNullable<Window["motomi"]>) {
+  constructor(private bridge: NonNullable<Window["motionMidi"]>) {
     this.video = document.createElement("video");
     this.video.autoplay = true;
     this.video.muted = true;
@@ -613,8 +613,8 @@ export class WorkerRuntimeEngine {
 export function WorkerRuntimeRoot() {
   useEffect(() => {
     if (!isWorkerRuntimeMode()) return;
-    if (!window.motomi || window.motomi.role !== "worker") return;
-    const engine = new WorkerRuntimeEngine(window.motomi);
+    if (!window.motionMidi || window.motionMidi.role !== "worker") return;
+    const engine = new WorkerRuntimeEngine(window.motionMidi);
     void engine.init();
     return () => {
       void engine.dispose();

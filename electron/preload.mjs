@@ -1,9 +1,9 @@
 import { contextBridge, ipcRenderer } from "electron";
 
-const roleArg = process.argv.find((arg) => arg.startsWith("--motomi-role="));
+const roleArg = process.argv.find((arg) => arg.startsWith("--motion-midi-role="));
 const role = roleArg?.split("=")[1] === "worker" ? "worker" : "ui";
 
-contextBridge.exposeInMainWorld("motomi", {
+contextBridge.exposeInMainWorld("motionMidi", {
   isElectron: true,
   role,
   sendRuntimeCommand(command) {
