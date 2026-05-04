@@ -14,7 +14,6 @@
     "build:dev": "vite build --mode development",
     "build:electron": "vite build",
     "dist:mac": "npm run build:electron && electron-builder --mac",
-    "dist:win": "npm run build:electron && electron-builder --win nsis",
     "preview": "vite preview",
     "lint": "eslint .",
     "format": "prettier --write ."
@@ -22,9 +21,6 @@
   "build": {
     "appId": "studio.birdseye.motomi",
     "productName": "Motomi",
-    "directories": {
-      "output": "release"
-    },
     "files": [
       "dist/**/*",
       "electron/**/*",
@@ -36,11 +32,6 @@
         "zip"
       ],
       "category": "public.app-category.music"
-    },
-    "win": {
-      "target": [
-        "nsis"
-      ]
     }
   },
   "dependencies": {
