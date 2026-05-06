@@ -141,6 +141,7 @@ function Index() {
         midiCC: 1,
         midiMin: 0,
         midiMax: 127,
+        invertOutput: false,
         smoothing: 30,
       },
       ...prev,

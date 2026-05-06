@@ -533,7 +533,11 @@ export class WorkerRuntimeEngine {
       const { min, max } = mapping.valueRangeByAxis[mapping.axis];
       const [lo, hi] = orderedInputRange(min, max);
       const normalized = normalize(input, lo, hi);
-      const targetMidi = scale(normalized, mapping.midiMin, mapping.midiMax);
+      let targetMidi = scale(normalized, mapping.midiMin, mapping.midiMax);
+      if (mapping.invertOutput) {
+        // Invert within the selected output range, so low becomes high and vice versa.
+        targetMidi = mapping.midiMin + mapping.midiMax - targetMidi;
+      }
       const alpha = Math.max(0.05, 1 - mapping.smoothing / 100);
       const prev = this.smoothed.get(mapping.id);
       const smoothed = prev == null ? targetMidi : prev + alpha * (targetMidi - prev);

@@ -92,6 +92,7 @@ function normalizeMapping(raw: unknown): Mapping | null {
     midiCC: typeof m.midiCC === "number" && m.midiCC >= 0 && m.midiCC <= 127 ? m.midiCC : 1,
     midiMin: typeof m.midiMin === "number" ? Math.max(0, Math.min(127, m.midiMin)) : 0,
     midiMax: typeof m.midiMax === "number" ? Math.max(0, Math.min(127, m.midiMax)) : 127,
+    invertOutput: typeof m.invertOutput === "boolean" ? m.invertOutput : false,
     smoothing: typeof m.smoothing === "number" ? Math.max(0, Math.min(100, m.smoothing)) : 30,
   };
 }

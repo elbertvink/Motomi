@@ -145,6 +145,7 @@ export interface Mapping {
   midiCC: number;
   midiMin: number;
   midiMax: number;
+  invertOutput: boolean;
   smoothing: number; // 0..100
 }
 
@@ -163,6 +164,7 @@ export const DEFAULT_MAPPINGS: Mapping[] = [
     midiCC: 1,
     midiMin: 0,
     midiMax: 127,
+    invertOutput: false,
     smoothing: 30,
   },
 ];

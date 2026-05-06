@@ -298,7 +298,7 @@ function MappingCardInner({
           )}
 
           <div className="mt-4">
-            <div className="mb-1 flex justify-between font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+            <div className="mb-1 flex items-center justify-between font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
               <span>
                 {mapping.midiOutputMode === "note" ? "Min · Max note" : "Min · Max output"}
               </span>
@@ -306,16 +306,29 @@ function MappingCardInner({
                 {mapping.midiMin} – {mapping.midiMax}
               </span>
             </div>
-            <Slider
-              value={[mapping.midiMin, mapping.midiMax]}
-              min={0}
-              max={127}
-              step={1}
-              onValueChange={([a, b]) => {
-                if (a === mapping.midiMin && b === mapping.midiMax) return;
-                patch({ midiMin: a, midiMax: b });
-              }}
-            />
+            <div className="flex items-center gap-3">
+              <Slider
+                value={[mapping.midiMin, mapping.midiMax]}
+                min={0}
+                max={127}
+                step={1}
+                className="flex-1"
+                onValueChange={([a, b]) => {
+                  if (a === mapping.midiMin && b === mapping.midiMax) return;
+                  patch({ midiMin: a, midiMax: b });
+                }}
+              />
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-muted-foreground">
+                  Invert
+                </span>
+                <Switch
+                  checked={mapping.invertOutput}
+                  onCheckedChange={(v) => patch({ invertOutput: v })}
+                  className="scale-90"
+                />
+              </div>
+            </div>
           </div>
 
           <div className="mt-4">
