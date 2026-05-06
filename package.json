@@ -22,17 +22,7 @@
   "build": {
     "appId": "com.motomi.studio",
     "productName": "Motomi",
-    "files": [
-      "dist/**/*",
-      "!dist/mac-*/**",
-      "!dist/win-*/**",
-      "!dist/*.exe",
-      "!dist/*.blockmap",
-      "!dist/*nsis*.7z",
-      "!dist/latest*.yml",
-      "electron/**/*",
-      "package.json"
-    ],
+    "files": ["dist/client/**/*", "dist/server/**/*", "electron/**/*", "package.json"],
     "mac": {
       "target": [
         "dmg",
