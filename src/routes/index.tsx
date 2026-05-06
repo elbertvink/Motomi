@@ -1,11 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Plus, Activity, Settings as SettingsIcon, Save, FolderOpen } from "lucide-react";
+import { Plus, Activity, Settings as SettingsIcon, Save, FolderOpen, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { SkeletonStage } from "@/components/SkeletonStage";
 import { MappingCard } from "@/components/MappingCard";
 import { SettingsPanel } from "@/components/SettingsPanel";
@@ -39,6 +45,9 @@ import { isLikelyIacMidiPort } from "@/lib/runtime-constants";
 export const Route = createFileRoute("/")({
   component: Index,
 });
+
+const DOWNLOAD_MAC_URL = "https://birdseye.studio/tools/motomi/Motomi-0.1.0-arm64.dmg";
+const DOWNLOAD_WINDOWS_URL = "https://birdseye.studio/tools/motomi/Motomi%20Setup%200.1.0.exe";
 
 /** Stable while only display fields (e.g. name) change — keeps stage memoization from thrashing. */
 function mappingsStageSignature(mappings: Mapping[]): string {
@@ -438,6 +447,35 @@ function Index() {
                 </>
               )}
             </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="Downloads">
+                  <Download className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={8} className="w-56">
+                <DropdownMenuItem asChild>
+                  <a
+                    href={DOWNLOAD_MAC_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cursor-pointer"
+                  >
+                    Download MacOS standalone
+                  </a>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
+                  <a
+                    href={DOWNLOAD_WINDOWS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cursor-pointer"
+                  >
+                    Download Windows standalone
+                  </a>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             {isMobile ? (
               <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
                 <SheetTrigger asChild>

@@ -24,6 +24,12 @@
     "productName": "Motomi",
     "files": [
       "dist/**/*",
+      "!dist/mac-*/**",
+      "!dist/win-*/**",
+      "!dist/*.exe",
+      "!dist/*.blockmap",
+      "!dist/*nsis*.7z",
+      "!dist/latest*.yml",
       "electron/**/*",
       "package.json"
     ],
