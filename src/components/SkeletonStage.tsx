@@ -48,9 +48,33 @@ function SkeletonStageInner({
   externalStream = null,
   landmarkView = "all",
 }: SkeletonStageProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [previewOn, setPreviewOn] = useState(false);
+  const [containerSize, setContainerSize] = useState({ width: 0, height: 0 });
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const update = () => {
+      const rect = el.getBoundingClientRect();
+      setContainerSize((prev) => {
+        const width = Math.round(rect.width);
+        const height = Math.round(rect.height);
+        if (prev.width === width && prev.height === height) return prev;
+        return { width, height };
+      });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    window.addEventListener("resize", update);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   useEffect(() => {
     const videoEl = videoRef.current;
@@ -170,9 +194,41 @@ function SkeletonStageInner({
 
   // Mirror the badge x as well.
   const mirroredBadge = badge ? { ...badge, x: 1 - badge.x } : null;
+  const mediaAspect = frameWidth > 0 && frameHeight > 0 ? frameWidth / frameHeight : 16 / 10;
+  const badgeStyle = useMemo(() => {
+    if (!mirroredBadge) return null;
+    const x = Math.max(0, Math.min(1, mirroredBadge.x));
+    const y = Math.max(0, Math.min(1, mirroredBadge.y));
+    const { width, height } = containerSize;
+    if (width <= 0 || height <= 0) {
+      return { left: `${x * 100}%`, top: `${y * 100}%` };
+    }
+
+    const containerAspect = width / height;
+    let drawWidth = width;
+    let drawHeight = height;
+    let offsetX = 0;
+    let offsetY = 0;
+
+    if (containerAspect > mediaAspect) {
+      // Pillarbox: media is centered with left/right gutters.
+      drawWidth = height * mediaAspect;
+      offsetX = (width - drawWidth) / 2;
+    } else {
+      // Letterbox: media is centered with top/bottom gutters.
+      drawHeight = width / mediaAspect;
+      offsetY = (height - drawHeight) / 2;
+    }
+
+    return {
+      left: `${offsetX + x * drawWidth}px`,
+      top: `${offsetY + y * drawHeight}px`,
+    };
+  }, [containerSize, mediaAspect, mirroredBadge]);
 
   return (
     <div
+      ref={containerRef}
       className={cn(
         "relative w-full overflow-hidden rounded-2xl border border-border-strong bg-gradient-surface scanlines",
         !containerStyle && "aspect-[16/10]",
@@ -299,7 +355,7 @@ function SkeletonStageInner({
       {mirroredBadge && (
         <div
           className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[130%] rounded-md border border-primary/40 bg-background/90 px-2 py-1 font-mono text-[10px] text-primary"
-          style={{ left: `${mirroredBadge.x * 100}%`, top: `${mirroredBadge.y * 100}%` }}
+          style={badgeStyle ?? undefined}
         >
           <div className="font-semibold">{mirroredBadge.label}</div>
           {mirroredBadge.sublabel && (
