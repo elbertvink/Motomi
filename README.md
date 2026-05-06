@@ -96,6 +96,6 @@ npm run format
 
 ## Notes
 
-- App state is persisted in local storage (`body-midi-studio:v1`).
+- App state is persisted in local storage (`motomi:v1`) and auto-migrates from older keys.
 - You can also export/import project mappings and settings as JSON from the UI.
 

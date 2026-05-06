@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Mapping } from "@/lib/mock-data";
 import type {
-  MotionMidiBridge,
+  MotomiBridge,
   RuntimeCommand,
   RuntimeSettings,
   RuntimeState,
@@ -28,13 +28,13 @@ function makeFallbackState(): RuntimeState {
 }
 
 function makeLocalBridge(): {
-  uiBridge: Pick<MotionMidiBridge, "sendRuntimeCommand" | "onRuntimeState">;
-  workerBridge: MotionMidiBridge;
+  uiBridge: Pick<MotomiBridge, "sendRuntimeCommand" | "onRuntimeState">;
+  workerBridge: MotomiBridge;
 } {
   const cmdListeners = new Set<(cmd: RuntimeCommand) => void>();
   const stateListeners = new Set<(state: RuntimeState) => void>();
 
-  const workerBridge: MotionMidiBridge = {
+  const workerBridge: MotomiBridge = {
     isElectron: false,
     role: "worker",
     sendRuntimeCommand() {},
@@ -78,7 +78,7 @@ export function useRuntimeBridge(): RuntimeBridgeResult {
   const cameraStreamRef = useRef<MediaStream | null>(null);
   const [, setStreamRevision] = useState(0);
 
-  const isElectron = typeof window !== "undefined" && Boolean(window.motionMidi?.isElectron);
+  const isElectron = typeof window !== "undefined" && Boolean(window.motomi?.isElectron);
 
   const sendRef = useRef<((cmd: RuntimeCommand) => void) | null>(null);
 
@@ -90,7 +90,7 @@ export function useRuntimeBridge(): RuntimeBridgeResult {
     if (isWorkerRuntimeMode()) return;
 
     // Snapshot bridge at effect time to keep the dep array stable.
-    const bridge = typeof window !== "undefined" ? window.motionMidi : undefined;
+    const bridge = typeof window !== "undefined" ? window.motomi : undefined;
     const electron = Boolean(bridge?.isElectron);
 
     if (electron && bridge && bridge.role === "ui") {

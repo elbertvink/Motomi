@@ -1,8 +1,8 @@
 {
   "name": "tanstack_start_ts",
   "version": "0.1.0",
-  "description": "Motion to MIDI desktop tracker",
-  "author": "Motion MIDI",
+  "description": "Motomi motion-to-MIDI desktop tracker",
+  "author": "Motomi",
   "private": true,
   "sideEffects": false,
   "type": "module",
@@ -16,12 +16,12 @@
     "build:electron": "vite build",
     "dist:mac": "npm run build:electron && electron-builder --mac",
     "preview": "vite preview",
-    "lint": "eslint .",
+    "lint": "eslint src electron",
     "format": "prettier --write ."
   },
   "build": {
-    "appId": "com.motionmidi.studio",
-    "productName": "Motion-MIDI-Studio",
+    "appId": "com.motomi.studio",
+    "productName": "Motomi",
     "files": [
       "dist/**/*",
       "electron/**/*",

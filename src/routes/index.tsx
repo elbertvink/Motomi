@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import {
-  Plus,
-  Activity,
-  Settings as SettingsIcon,
-  Save,
-  FolderOpen,
-} from "lucide-react";
+import { Plus, Activity, Settings as SettingsIcon, Save, FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -187,7 +181,7 @@ function Index() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `body-midi-studio-${timestamp}.json`;
+    a.download = `motomi-${timestamp}.json`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -195,31 +189,28 @@ function Index() {
     toast.success("Project saved to JSON file.");
   }, [settings]);
 
-  const handleLoadFromFile = useCallback(
-    async (event: ChangeEvent<HTMLInputElement>) => {
-      const file = event.target.files?.[0];
-      event.target.value = "";
-      if (!file) return;
-      try {
-        const text = await file.text();
-        const loaded = parsePersistedAppState(text);
-        if (!loaded) {
-          toast.error("Invalid file format. Choose a Body MIDI Studio JSON file.");
-          return;
-        }
-        const shouldOverwrite = window.confirm(
-          "Load this file and overwrite your current mappings and settings?",
-        );
-        if (!shouldOverwrite) return;
-        setMappings(loaded.mappings);
-        setSettings(loaded.settings);
-        toast.success("Project loaded from JSON file.");
-      } catch {
-        toast.error("Unable to read the selected file.");
+  const handleLoadFromFile = useCallback(async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const loaded = parsePersistedAppState(text);
+      if (!loaded) {
+        toast.error("Invalid file format. Choose a Motomi JSON file.");
+        return;
       }
-    },
-    [],
-  );
+      const shouldOverwrite = window.confirm(
+        "Load this file and overwrite your current mappings and settings?",
+      );
+      if (!shouldOverwrite) return;
+      setMappings(loaded.mappings);
+      setSettings(loaded.settings);
+      toast.success("Project loaded from JSON file.");
+    } catch {
+      toast.error("Unable to read the selected file.");
+    }
+  }, []);
 
   useEffect(() => {
     const p = loadPersistedAppState();

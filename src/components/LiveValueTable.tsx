@@ -102,38 +102,38 @@ function LiveValueTableInner({
                       !isActive && "opacity-30",
                     )}
                   >
-                  <td className="max-w-0 px-4 py-2.5 text-foreground whitespace-nowrap">
-                    <span
-                      className="block truncate"
-                      title={displayMappingName(mappingNamesById[v.mappingId], v.mappingName)}
-                    >
-                      {displayMappingName(mappingNamesById[v.mappingId], v.mappingName)}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-muted-foreground whitespace-nowrap max-[1040px]:hidden">
-                    {formatValueType(v.valueType)}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-muted-foreground whitespace-nowrap">
-                    {v.webcamValue.toFixed(2)}
-                  </td>
-                  <td className="px-4 py-2.5 font-mono text-muted-foreground whitespace-nowrap max-[1080px]:hidden">
-                    {v.outputMode === "note" ? "Note" : `CC ${v.cc}`}
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <div className="inline-flex items-center gap-2">
-                      <span className="relative h-1.5 w-[2.1rem] sm:w-12 md:w-[3.6rem] overflow-hidden rounded-full bg-input max-[900px]:hidden">
-                        <span
-                          className="absolute inset-y-0 left-0 rounded-full bg-gradient-primary"
-                          style={{
-                            width: `${(v.midiValue / 127) * 100}%`,
-                          }}
-                        />
+                    <td className="max-w-0 px-4 py-2.5 text-foreground whitespace-nowrap">
+                      <span
+                        className="block truncate"
+                        title={displayMappingName(mappingNamesById[v.mappingId], v.mappingName)}
+                      >
+                        {displayMappingName(mappingNamesById[v.mappingId], v.mappingName)}
                       </span>
-                      <span className="font-mono text-foreground w-8 text-right">
-                        {v.midiValue}
-                      </span>
-                    </div>
-                  </td>
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-muted-foreground whitespace-nowrap max-[1040px]:hidden">
+                      {formatValueType(v.valueType)}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-muted-foreground whitespace-nowrap">
+                      {v.webcamValue.toFixed(2)}
+                    </td>
+                    <td className="px-4 py-2.5 font-mono text-muted-foreground whitespace-nowrap max-[1080px]:hidden">
+                      {v.outputMode === "note" ? "Note" : `CC ${v.cc}`}
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <div className="inline-flex items-center gap-2">
+                        <span className="relative h-1.5 w-[2.1rem] sm:w-12 md:w-[3.6rem] overflow-hidden rounded-full bg-input max-[900px]:hidden">
+                          <span
+                            className="absolute inset-y-0 left-0 rounded-full bg-gradient-primary"
+                            style={{
+                              width: `${(v.midiValue / 127) * 100}%`,
+                            }}
+                          />
+                        </span>
+                        <span className="font-mono text-foreground w-8 text-right">
+                          {v.midiValue}
+                        </span>
+                      </div>
+                    </td>
                   </tr>
                 );
               })}

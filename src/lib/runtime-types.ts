@@ -61,7 +61,7 @@ export type RuntimeCommand =
   | { type: "runtime:set-settings"; settings: RuntimeSettings }
   | { type: "runtime:request-sync" };
 
-export interface MotionMidiBridge {
+export interface MotomiBridge {
   isElectron: boolean;
   role: "ui" | "worker";
   sendRuntimeCommand: (command: RuntimeCommand) => void;
