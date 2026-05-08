@@ -1,5 +1,11 @@
 import { Camera, Cable } from "lucide-react";
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -70,18 +76,65 @@ export function SettingsPanel({
 
       <Section icon={<Cable className="h-3.5 w-3.5" />} title="MIDI Output Device">
         {midiOutputs.length > 0 ? (
-          <Select value={midiValue} onValueChange={onMidiOutputChange}>
-            <SelectTrigger className="h-10 bg-input">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {midiOutputs.map((d) => (
-                <SelectItem key={d.id} value={d.id}>
-                  {d.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="space-y-2">
+            <Select value={midiValue} onValueChange={onMidiOutputChange}>
+              <SelectTrigger className="h-10 bg-input">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {midiOutputs.map((d) => (
+                  <SelectItem key={d.id} value={d.id}>
+                    {d.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Accordion
+              type="single"
+              collapsible
+              className="rounded-md border border-border bg-surface px-3"
+            >
+              <AccordionItem value="midi-help-windows" className="border-b-0">
+                <AccordionTrigger className="py-2 text-xs font-medium hover:no-underline">
+                  Windows: create a virtual MIDI port (loopMIDI)
+                </AccordionTrigger>
+                <AccordionContent className="text-xs text-muted-foreground">
+                  <ol className="list-decimal space-y-1 pl-4">
+                    <li>
+                      Install{" "}
+                      <a
+                        href="https://www.tobias-erichsen.de/software/loopmidi.html"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2"
+                      >
+                        loopMIDI
+                      </a>
+                      .
+                    </li>
+                    <li>Create a new port (e.g. “Motomi”).</li>
+                    <li>Select that port here as your MIDI output device.</li>
+                  </ol>
+                </AccordionContent>
+              </AccordionItem>
+
+              <AccordionItem value="midi-help-macos" className="border-b-0">
+                <AccordionTrigger className="py-2 text-xs font-medium hover:no-underline">
+                  MacOS: enable the IAC Driver (virtual MIDI bus)
+                </AccordionTrigger>
+                <AccordionContent className="text-xs text-muted-foreground">
+                  <ol className="list-decimal space-y-1 pl-4">
+                    <li>Open “Audio MIDI Setup”.</li>
+                    <li>Go to View → “Show MIDI Studio”.</li>
+                    <li>Double-click “IAC Driver”.</li>
+                    <li>Check “Device is online” (optionally add a port).</li>
+                    <li>Select an “IAC Driver” port here as your MIDI output device.</li>
+                  </ol>
+                </AccordionContent>
+              </AccordionItem>
+            </Accordion>
+          </div>
         ) : (
           <div className="h-10 rounded-md border border-border bg-input px-3 text-sm text-muted-foreground flex items-center">
             No MIDI output detected
