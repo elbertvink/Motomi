@@ -175,7 +175,7 @@ function SkeletonStageInner({
     const map = new Map<LandmarkId, Point2D>();
     for (const lm of plottedLandmarks) {
       const pt = liveLandmarks?.[lm.id];
-      if (pt) map.set(lm.id, { x: 1 - pt.x, y: pt.y });
+      if (pt) map.set(lm.id, { ...pt, x: 1 - pt.x });
     }
     return map;
   }, [liveLandmarks, plottedLandmarks]);

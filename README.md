@@ -20,7 +20,7 @@ It tracks body, hand, and face landmarks from your webcam and maps them to live 
 - React 19 + TypeScript
 - TanStack Router / Start
 - Vite 7
-- Electron 41
+- Electron 45
 - MediaPipe Tasks Vision
 - Tailwind CSS 4 + Radix UI
 
@@ -57,7 +57,7 @@ npm install
 
 ## Development
 
-Run web app only (served at `http://localhost:8080`):
+Run web app only (served at `http://localhost:8080`, reachable from this machine only):
 
 ```bash
 npm run dev
@@ -68,9 +68,6 @@ Run Electron + Vite together:
 ```bash
 npm run dev:electron
 ```
-
-The dev server listens on all network interfaces (port 8080), so other devices on your network can
-reach it while it runs.
 
 ## MIDI output setup
 
@@ -150,3 +147,7 @@ npm run format
 
 - App state is persisted in local storage (`motomi:v1`) and auto-migrates from older keys.
 - You can also export/import project mappings and settings as JSON from the UI.
+
+## License
+
+[MIT](LICENSE)
