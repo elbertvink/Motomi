@@ -121,12 +121,12 @@ export function SettingsPanel({
 
               <AccordionItem value="midi-help-macos" className="border-b-0">
                 <AccordionTrigger className="py-2 text-xs font-medium hover:no-underline">
-                  MacOS: enable the IAC Driver (virtual MIDI bus)
+                  macOS: enable the IAC Driver (virtual MIDI bus)
                 </AccordionTrigger>
                 <AccordionContent className="text-xs text-muted-foreground">
                   <ol className="list-decimal space-y-1 pl-4">
                     <li>Open “Audio MIDI Setup”.</li>
-                    <li>Go to View → “Show MIDI Studio”.</li>
+                    <li>Go to Window → “Show MIDI Studio”.</li>
                     <li>Double-click “IAC Driver”.</li>
                     <li>Check “Device is online” (optionally add a port).</li>
                     <li>Select an “IAC Driver” port here as your MIDI output device.</li>

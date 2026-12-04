@@ -3,13 +3,15 @@
 Motomi is a motion-to-MIDI desktop studio built with React, Vite, and Electron.  
 It tracks body, hand, and face landmarks from your webcam and maps them to live MIDI output.
 
+**Live demo:** [https://birdseye.studio/tools/motomi](https://birdseye.studio/tools/motomi)
+
 ## Features
 
 - Real-time webcam landmark tracking (face, hands, body)
 - Map landmark axes (`x`, `y`, `distance`) to MIDI CC or note values
 - Live stage view with highlighted tracked landmarks
 - MIDI device selection and channel control
-- Mapping calibration and smoothing controls
+- Mapping calibration, output-range inversion, and smoothing controls
 - Save/load project state as JSON
 - Desktop runtime via Electron with dedicated hidden worker window
 
@@ -24,11 +26,28 @@ It tracks body, hand, and face landmarks from your webcam and maps them to live 
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 20.19+ or 22.12+ (required by Vite 7)
 - npm
-- macOS recommended for `dist:mac`
+- macOS for `dist:mac`
 - A webcam
-- A MIDI destination (hardware device, DAW, or virtual port like IAC on macOS)
+- A MIDI destination (hardware device, DAW, or a virtual port, see [MIDI output setup](#midi-output-setup))
+
+## Browser support (web version)
+
+The web version uses the Web MIDI API, so it needs a browser that supports it, such as Chrome, Edge, or
+another Chromium-based browser (Firefox asks for an extra site permission). Safari does not support
+Web MIDI. Camera and MIDI access require a secure context (HTTPS or `localhost`).
+
+## Privacy
+
+All tracking runs locally in your browser or in the Electron app: webcam frames are never uploaded.
+The app does load these resources from third-party servers:
+
+- MediaPipe WASM runtime from `cdn.jsdelivr.net`
+- MediaPipe face, hand, and pose models from `storage.googleapis.com`
+- Inter and JetBrains Mono fonts from Google Fonts
+
+Settings and mappings are stored only in your browser's local storage.
 
 ## Getting Started
 
@@ -38,7 +57,7 @@ npm install
 
 ## Development
 
-Run web app only:
+Run web app only (served at `http://localhost:8080`):
 
 ```bash
 npm run dev
@@ -50,9 +69,34 @@ Run Electron + Vite together:
 npm run dev:electron
 ```
 
+The dev server listens on all network interfaces (port 8080), so other devices on your network can
+reach it while it runs.
+
+## MIDI output setup
+
+Motomi sends MIDI to an output port. Without a hardware device, create a **virtual MIDI port**, select
+it as the MIDI output in Motomi, and enable it as a MIDI input in your DAW or synth. The app also
+shows these steps under **Settings → MIDI Output Device** once a MIDI output is detected.
+
+### macOS (IAC Driver)
+
+1. Open **Audio MIDI Setup** (Applications → Utilities).
+2. Choose **Window → Show MIDI Studio**.
+3. Double-click **IAC Driver**.
+4. Check **Device is online** (optionally add a port with **+**).
+5. Select an **IAC Driver** port in Motomi as your MIDI output device.
+
+### Windows (loopMIDI)
+
+1. Install [loopMIDI](https://www.tobias-erichsen.de/software/loopmidi.html).
+2. Create a new port (e.g. “Motomi”).
+3. Select that port in Motomi as your MIDI output device.
+
+If Motomi doesn't list your port, create or enable it **before** starting Motomi, then restart the app.
+
 ## Build
 
-Build web/electron renderer (TanStack Start / Cloudflare-oriented client + server output):
+Build web/electron renderer (TanStack Start / Cloudflare-oriented client + server output in `dist/`):
 
 ```bash
 npm run build
@@ -76,12 +120,17 @@ To use a different URL path, change the `BASE` constant in `vite.static.config.t
 
 ```bash
 mkdir -p /tmp/motomi-preview/tools/motomi && cp -R dist-web/* /tmp/motomi-preview/tools/motomi/
+```
+
+```bash
 cd /tmp/motomi-preview && python3 -m http.server 8765
 ```
 
 Then open `http://localhost:8765/tools/motomi/` in a browser.
 
-Create macOS distributables (DMG + ZIP):
+### macOS desktop app
+
+Create macOS distributables (DMG + ZIP) in `dist/` (run on macOS):
 
 ```bash
 npm run dist:mac
@@ -91,6 +140,9 @@ npm run dist:mac
 
 ```bash
 npm run lint
+```
+
+```bash
 npm run format
 ```
 
@@ -98,4 +150,3 @@ npm run format
 
 - App state is persisted in local storage (`motomi:v1`) and auto-migrates from older keys.
 - You can also export/import project mappings and settings as JSON from the UI.
-

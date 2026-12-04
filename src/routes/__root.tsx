@@ -42,7 +42,6 @@ export const Route = createRootRoute({
       { property: "og:description", content: "Turn body motion into MIDI in real time." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "twitter:site", content: "@Lovable" },
     ],
     links: [
       { rel: "stylesheet", href: appCss },

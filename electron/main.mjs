@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { app, BrowserWindow, ipcMain, session, shell } from "electron";
 import http from "node:http";
 import { Readable } from "node:stream";
 import path from "node:path";
@@ -144,12 +144,58 @@ async function createWorkerWindow() {
   await workerWindow.loadURL(rendererUrl("?worker=1"));
 }
 
-/** Web MIDI runs in the hidden worker renderer; Electron needs both handlers or `requestMIDIAccess()` never exposes outputs (e.g. IAC). */
+/** Origin of the app's own renderer (Vite dev server or the internal localhost server). */
+function appOrigin() {
+  const base = isDev ? process.env.VITE_DEV_SERVER_URL : internalServerUrl;
+  if (!base) return null;
+  try {
+    return new URL(base).origin;
+  } catch {
+    return null;
+  }
+}
+
+function isAppUrl(url) {
+  const origin = appOrigin();
+  if (!origin || !url) return false;
+  try {
+    return new URL(url).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Web MIDI runs in the hidden worker renderer; Electron needs both handlers or `requestMIDIAccess()`
+ * never exposes outputs (e.g. IAC). Permissions are only granted to the app's own origin, never to
+ * external pages.
+ */
 function configureSessionPermissions() {
   const ses = session.defaultSession;
-  ses.setPermissionCheckHandler(() => true);
-  ses.setPermissionRequestHandler((_webContents, _permission, callback) => {
-    callback(true);
+  ses.setPermissionCheckHandler((_webContents, _permission, requestingOrigin) =>
+    isAppUrl(requestingOrigin),
+  );
+  ses.setPermissionRequestHandler((webContents, _permission, callback, details) => {
+    callback(isAppUrl(details?.requestingUrl ?? webContents?.getURL()));
+  });
+}
+
+/** Open external links in the system browser and keep app windows on the app's own origin. */
+function configureNavigationGuards() {
+  app.on("web-contents-created", (_event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url) && !isAppUrl(url)) {
+        void shell.openExternal(url);
+      }
+      return { action: "deny" };
+    });
+    contents.on("will-navigate", (event, url) => {
+      if (isAppUrl(url)) return;
+      event.preventDefault();
+      if (/^https?:\/\//i.test(url)) {
+        void shell.openExternal(url);
+      }
+    });
   });
 }
 
@@ -187,6 +233,7 @@ app.on("activate", async () => {
 
 app.whenReady().then(async () => {
   configureSessionPermissions();
+  configureNavigationGuards();
   await startInternalServer();
   setupIpcRelay();
   await createUiWindow();
