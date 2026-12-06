@@ -154,4 +154,6 @@ npm run format
 
 ## License
 
-[MIT](LICENSE)
+Motomi is licensed under the [GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+
+Copyright (c) 2026 elbertvink
