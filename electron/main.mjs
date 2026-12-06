@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session, shell } from "electron";
+import { app, BrowserWindow, ipcMain, session, shell, systemPreferences } from "electron";
 import fs from "node:fs";
 import http from "node:http";
 import { Readable } from "node:stream";
@@ -271,6 +271,24 @@ function setupIpcRelay() {
   });
 }
 
+/**
+ * macOS only lets the app use the camera after the user allows it (System Settings → Privacy &
+ * Security → Camera). Ask up front so the prompt appears even though capture runs in the hidden
+ * worker window.
+ */
+async function ensureCameraAccess() {
+  if (process.platform !== "darwin") return;
+  const status = systemPreferences.getMediaAccessStatus("camera");
+  if (status === "granted") return;
+  if (status === "not-determined") {
+    const granted = await systemPreferences.askForMediaAccess("camera");
+    if (granted) return;
+  }
+  console.warn(
+    "Camera access is not allowed. Enable Motomi under System Settings → Privacy & Security → Camera.",
+  );
+}
+
 app.on("before-quit", () => {
   isQuitting = true;
   internalServer?.close();
@@ -291,5 +309,6 @@ app.whenReady().then(async () => {
   await startInternalServer();
   setupIpcRelay();
   await createUiWindow();
+  await ensureCameraAccess();
   await createWorkerWindow();
 });

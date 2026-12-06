@@ -133,6 +133,10 @@ Create macOS distributables (DMG + ZIP) in `dist/` (run on macOS):
 npm run dist:mac
 ```
 
+On first launch macOS asks for camera access. If the webcam doesn't start, check that Motomi is
+enabled under **System Settings → Privacy & Security → Camera**, then restart the app. To show the
+prompt again after denying it, run `tccutil reset Camera com.motomi.studio`.
+
 ## Lint & Format
 
 ```bash
