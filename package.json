@@ -34,7 +34,13 @@
         "dmg",
         "zip"
       ],
-      "category": "public.app-category.music"
+      "category": "public.app-category.music",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Motomi uses your webcam to track body, hand, and face movement and turn it into MIDI. Video stays on your Mac."
+      }
     }
   },
   "dependencies": {
