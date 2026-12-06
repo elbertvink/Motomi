@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer } from "electron";
+// CommonJS so it can run in Electron's sandboxed renderer (sandboxed preloads cannot be ES modules).
+const { contextBridge, ipcRenderer } = require("electron");
 
 const roleArg = process.argv.find((arg) => arg.startsWith("--motomi-role="));
 const role = roleArg?.split("=")[1] === "worker" ? "worker" : "ui";

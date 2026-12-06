@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { app, BrowserWindow, ipcMain, session, shell } from "electron";
+import fs from "node:fs";
 import http from "node:http";
 import { Readable } from "node:stream";
 import path from "node:path";
@@ -6,7 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const preloadPath = path.join(__dirname, "preload.mjs");
+const preloadPath = path.join(__dirname, "preload.cjs");
+const clientDir = path.join(__dirname, "..", "dist", "client");
 const isDev = Boolean(process.env.VITE_DEV_SERVER_URL);
 
 /** @type {BrowserWindow | null} */
@@ -30,9 +32,59 @@ function rendererUrl(search = "") {
   return `${internalServerUrl}/${search}`;
 }
 
+const CONTENT_TYPES = {
+  ".css": "text/css; charset=utf-8",
+  ".html": "text/html; charset=utf-8",
+  ".ico": "image/x-icon",
+  ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".map": "application/json; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".png": "image/png",
+  ".svg": "image/svg+xml",
+  ".txt": "text/plain; charset=utf-8",
+  ".wasm": "application/wasm",
+  ".woff2": "font/woff2",
+};
+
+/** Serve a built client asset from `dist/client`; returns false when the path is not a file there. */
+async function serveClientAsset(pathname, method, res) {
+  if (method !== "GET" && method !== "HEAD") return false;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  const filePath = path.resolve(clientDir, `.${decoded}`);
+  if (!filePath.startsWith(clientDir + path.sep)) return false;
+  let stat;
+  try {
+    stat = await fs.promises.stat(filePath);
+  } catch {
+    return false;
+  }
+  if (!stat.isFile()) return false;
+  res.statusCode = 200;
+  res.setHeader(
+    "Content-Type",
+    CONTENT_TYPES[path.extname(filePath).toLowerCase()] ?? "application/octet-stream",
+  );
+  res.setHeader("Content-Length", stat.size);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (method === "HEAD") {
+    res.end();
+  } else {
+    fs.createReadStream(filePath).pipe(res);
+  }
+  return true;
+}
+
 async function startInternalServer() {
   if (internalServer || isDev) return;
-  const entryPath = path.join(process.cwd(), "dist", "server", "index.js");
+  // Resolve relative to this file (not process.cwd(), which is "/" when the packaged app is opened
+  // from Finder) so the bundled server is found both in development and inside app.asar.
+  const entryPath = path.join(__dirname, "..", "dist", "server", "index.js");
   const entryUrl = pathToFileURL(entryPath).toString();
   const serverEntry = await import(entryUrl);
   const handler = serverEntry.default;
@@ -44,6 +96,7 @@ async function startInternalServer() {
     try {
       const origin = internalServerUrl ?? "http://127.0.0.1";
       const url = new URL(req.url ?? "/", origin);
+      if (await serveClientAsset(url.pathname, req.method ?? "GET", res)) return;
       const headers = new Headers();
       for (const [key, value] of Object.entries(req.headers)) {
         if (Array.isArray(value)) {
@@ -69,8 +122,9 @@ async function startInternalServer() {
       }
       Readable.fromWeb(response.body).pipe(res);
     } catch (error) {
+      console.error(error);
       res.statusCode = 500;
-      res.end(String(error));
+      res.end("Internal Server Error");
     }
   });
 
@@ -144,12 +198,58 @@ async function createWorkerWindow() {
   await workerWindow.loadURL(rendererUrl("?worker=1"));
 }
 
-/** Web MIDI runs in the hidden worker renderer; Electron needs both handlers or `requestMIDIAccess()` never exposes outputs (e.g. IAC). */
+/** Origin of the app's own renderer (Vite dev server or the internal localhost server). */
+function appOrigin() {
+  const base = isDev ? process.env.VITE_DEV_SERVER_URL : internalServerUrl;
+  if (!base) return null;
+  try {
+    return new URL(base).origin;
+  } catch {
+    return null;
+  }
+}
+
+function isAppUrl(url) {
+  const origin = appOrigin();
+  if (!origin || !url) return false;
+  try {
+    return new URL(url).origin === origin;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Web MIDI runs in the hidden worker renderer; Electron needs both handlers or `requestMIDIAccess()`
+ * never exposes outputs (e.g. IAC). Permissions are only granted to the app's own origin, never to
+ * external pages.
+ */
 function configureSessionPermissions() {
   const ses = session.defaultSession;
-  ses.setPermissionCheckHandler(() => true);
-  ses.setPermissionRequestHandler((_webContents, _permission, callback) => {
-    callback(true);
+  ses.setPermissionCheckHandler((_webContents, _permission, requestingOrigin) =>
+    isAppUrl(requestingOrigin),
+  );
+  ses.setPermissionRequestHandler((webContents, _permission, callback, details) => {
+    callback(isAppUrl(details?.requestingUrl ?? webContents?.getURL()));
+  });
+}
+
+/** Open external links in the system browser and keep app windows on the app's own origin. */
+function configureNavigationGuards() {
+  app.on("web-contents-created", (_event, contents) => {
+    contents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//i.test(url) && !isAppUrl(url)) {
+        void shell.openExternal(url);
+      }
+      return { action: "deny" };
+    });
+    contents.on("will-navigate", (event, url) => {
+      if (isAppUrl(url)) return;
+      event.preventDefault();
+      if (/^https?:\/\//i.test(url)) {
+        void shell.openExternal(url);
+      }
+    });
   });
 }
 
@@ -187,6 +287,7 @@ app.on("activate", async () => {
 
 app.whenReady().then(async () => {
   configureSessionPermissions();
+  configureNavigationGuards();
   await startInternalServer();
   setupIpcRelay();
   await createUiWindow();
