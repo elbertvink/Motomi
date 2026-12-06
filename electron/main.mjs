@@ -304,6 +304,10 @@ app.on("activate", async () => {
 });
 
 app.whenReady().then(async () => {
+  // Packaged builds get their icon from electron-builder; in dev, show it in the Dock too.
+  if (isDev && process.platform === "darwin") {
+    app.dock?.setIcon(path.join(__dirname, "..", "build", "icon.png"));
+  }
   configureSessionPermissions();
   configureNavigationGuards();
   await startInternalServer();

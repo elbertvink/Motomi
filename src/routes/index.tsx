@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Plus, Activity, Settings as SettingsIcon, Save, FolderOpen } from "lucide-react";
+import { Plus, Settings as SettingsIcon, Save, FolderOpen } from "lucide-react";
+import motomiLogo from "@/assets/motomi-logo.png";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -389,11 +390,14 @@ function Index() {
       <header className="z-20 shrink-0 border-b border-border bg-background/80 backdrop-blur-xl">
         <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 py-3">
           <div className="flex items-center gap-3">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-primary shadow-glow">
-              <Activity className="h-4 w-4 text-primary-foreground" />
-            </div>
+            <img
+              src={motomiLogo}
+              alt=""
+              className="h-8 w-8 shrink-0 select-none"
+              draggable={false}
+            />
             <div className="flex items-center gap-3">
-              <h1 className="text-sm font-semibold tracking-tight text-foreground">Motomi</h1>
+              <h1 className="sr-only">Motomi</h1>
               <Button variant="outline" size="sm" className="gap-2" onClick={handleSaveToFile}>
                 <Save className="h-3.5 w-3.5" />
                 Save
