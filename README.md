@@ -5,6 +5,10 @@ It tracks body, hand, and face landmarks from your webcam and maps them to live 
 
 **Live demo:** [https://birdseye.studio/tools/motomi](https://birdseye.studio/tools/motomi)
 
+![Motomi Studio tracking a musician’s hands and face, with three live MIDI mappings](docs/screenshots/studio.png)
+
+_These screenshots use an AI-generated camera image and simulated tracking and MIDI data._
+
 ## Features
 
 - Real-time webcam landmark tracking (face, hands, body)
@@ -14,6 +18,18 @@ It tracks body, hand, and face landmarks from your webcam and maps them to live 
 - Mapping calibration, output-range inversion, and smoothing controls
 - Save/load project state as JSON
 - Desktop runtime via Electron with dedicated hidden worker window
+
+## Map a hand movement to MIDI
+
+1. Open **Settings**, choose your camera and [MIDI output](#midi-output-setup), and turn on **Hands**.
+2. Select **Add mapping**. Choose **Right palm** as the source, **Y-axis** for vertical movement, and **CC 74** as the output.
+3. Click **Set** next to the minimum input value. Hold your hand at its highest position until the countdown finishes, then click **Set value**. Repeat for the maximum with your hand at its lowest position.
+4. Move your hand up and down and watch **Live values**. Turn on **Invert** if you want the MIDI value to rise as you lift your hand.
+
+<p>
+  <img src="docs/screenshots/settings.png" width="38%" alt="Camera and MIDI settings with hand tracking enabled and IAC Driver Bus 1 selected">
+  <img src="docs/screenshots/calibration.png" width="59%" alt="Calibrating the maximum Y-axis value for the right palm with a captured value of 0.64">
+</p>
 
 ## Tech Stack
 

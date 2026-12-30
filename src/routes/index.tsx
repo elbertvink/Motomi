@@ -1,12 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { Plus, Settings as SettingsIcon, Save, FolderOpen } from "lucide-react";
+import {
+  Plus,
+  Settings2,
+  Save,
+  FolderOpen,
+  Video,
+  Maximize,
+  Minimize,
+  Play,
+  Square,
+} from "lucide-react";
 import motomiLogo from "@/assets/motomi-logo.png";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+
 import { SkeletonStage } from "@/components/SkeletonStage";
 import { MappingCard } from "@/components/MappingCard";
 import { SettingsPanel } from "@/components/SettingsPanel";
@@ -41,34 +51,6 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-/** Stable while only display fields (e.g. name) change — keeps stage memoization from thrashing. */
-function mappingsStageSignature(mappings: Mapping[]): string {
-  return mappings
-    .map((m) => `${m.id}\t${m.active}\t${m.source}\t${m.axis}\t${m.distanceTo ?? ""}`)
-    .join("\n");
-}
-
-/** Stable while MIDI / tracking inputs unchanged — worker + calibration memoization. */
-function mappingsRuntimeSignature(mappings: Mapping[]): string {
-  return mappings
-    .map((m) =>
-      [
-        m.id,
-        m.active,
-        m.source,
-        m.axis,
-        m.distanceTo ?? "",
-        m.midiOutputMode,
-        m.midiCC,
-        m.midiMin,
-        m.midiMax,
-        m.smoothing,
-        JSON.stringify(m.valueRangeByAxis),
-      ].join("\v"),
-    )
-    .join("\n");
-}
-
 function settingsRuntimeSignature(settings: {
   webcamId: string | null;
   midiOutputId: string | null;
@@ -97,8 +79,20 @@ function Index() {
   );
   const mappingsRef = useRef(mappings);
   mappingsRef.current = mappings;
-  const mappingsStageSig = mappingsStageSignature(mappings);
-  const mappingsRuntimeSig = mappingsRuntimeSignature(mappings);
+  const [expandedId, expand] = useState<string | null>(mappings[0]?.id ?? null);
+  const [stageOnly, setStageOnly] = useState(false);
+  const stageButton = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!stageOnly) return;
+    stageButton.current?.focus();
+    const exit = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setStageOnly(false);
+    };
+    window.addEventListener("keydown", exit);
+    return () => window.removeEventListener("keydown", exit);
+  }, [stageOnly]);
+
   const [settings, setSettings] = useState(() => getHydrationSafeInitialAppState().settings);
   const settingsSig = settingsRuntimeSignature(settings);
   const lastSentSettingsSigRef = useRef<string | null>(null);
@@ -119,11 +113,13 @@ function Index() {
   }, []);
 
   const deleteMappingById = useCallback((id: string) => {
+    expand((open) => (open === id ? null : open));
     setMappings((prev) => prev.filter((x) => x.id !== id));
   }, []);
 
   const addMapping = useCallback(() => {
     const id = `m${Date.now()}`;
+    expand(id);
     setMappings((prev) => [
       {
         id,
@@ -206,6 +202,7 @@ function Index() {
       );
       if (!shouldOverwrite) return;
       setMappings(loaded.mappings);
+      expand(loaded.mappings[0]?.id ?? null);
       setSettings(loaded.settings);
       toast.success("Project loaded from JSON file.");
     } catch {
@@ -217,6 +214,7 @@ function Index() {
     const p = loadPersistedAppState();
     if (p) {
       setMappings(p.mappings);
+      expand(p.mappings[0]?.id ?? null);
       setSettings(p.settings);
     }
     setHydrated(true);
@@ -286,7 +284,7 @@ function Index() {
   );
 
   const { stageHighlights, distanceLinkPairs } = useMemo(() => {
-    const list = mappingsRef.current;
+    const list = mappings;
     const highlight: LandmarkId[] = [];
     const linkPairs: [LandmarkId, LandmarkId][] = [];
     const seen = new Set<LandmarkId>();
@@ -306,7 +304,7 @@ function Index() {
       }
     }
     return { stageHighlights: highlight, distanceLinkPairs: linkPairs };
-  }, [mappingsStageSig]);
+  }, [mappings]);
 
   const liveRowByMappingId = useMemo(
     () => new Map(runtimeState.liveRows.map((row) => [row.mappingId, row])),
@@ -322,7 +320,9 @@ function Index() {
   );
 
   const stageBadge = useMemo(() => {
-    const mapping = mappingsRef.current.find((m) => m.active);
+    if (!running) return null;
+    const mapping =
+      mappings.find((m) => m.id === expandedId && m.active) ?? mappings.find((m) => m.active);
     if (!mapping) return null;
     const id = mapping.source;
     const lm = LANDMARKS.find((l) => l.id === id);
@@ -333,18 +333,16 @@ function Index() {
     return {
       x: point.x,
       y: point.y,
-      label: lm.label,
-      sublabel: `Webcam ${Number(liveRow?.webcamValue ?? 0).toFixed(3)} · ${
-        liveRow?.outputMode === "note"
-          ? `Note ${Math.round(liveRow?.midiValue ?? 0)}`
-          : `MIDI ${Math.round(liveRow?.midiValue ?? 0)}`
-      }`,
+      label: mapping.name || lm.label,
+      sublabel: liveRow
+        ? `${liveRow.webcamValue.toFixed(3)} → ${Math.round(liveRow.midiValue)}`
+        : undefined,
     };
-  }, [mappingsStageSig, runtimeState.landmarks, liveRowByMappingId]);
+  }, [mappings, expandedId, running, runtimeState.landmarks, liveRowByMappingId]);
 
   const calibrationValue = useMemo(() => {
     if (!calibCtx) return 0;
-    const mapping = mappingsRef.current.find((m) => m.id === calibCtx.mappingId);
+    const mapping = mappings.find((m) => m.id === calibCtx.mappingId);
     if (!mapping) return 0;
     const source = runtimeState.landmarks[mapping.source];
     if (!source) return 0;
@@ -356,7 +354,7 @@ function Index() {
     }
     if (axis === "x") return 1 - source.x;
     return source.y;
-  }, [calibCtx, mappingsRuntimeSig, runtimeState.landmarks]);
+  }, [calibCtx, mappings, runtimeState.landmarks]);
 
   // Keep SSR and initial client render identical to avoid hydration mismatches
   // from interactive Radix components (Select/Collapsible/Tabs) while client
@@ -385,69 +383,70 @@ function Index() {
   );
 
   return (
-    <main className="flex min-h-svh flex-col bg-background md:h-svh md:max-h-svh md:overflow-hidden">
-      {/* Top bar */}
-      <header className="z-20 shrink-0 border-b border-border bg-background/80 backdrop-blur-xl">
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between px-6 py-3">
-          <div className="flex items-center gap-3">
-            <img
-              src={motomiLogo}
-              alt=""
-              className="h-8 w-8 shrink-0 select-none"
-              draggable={false}
+    <main className="studio">
+      <header hidden={stageOnly} className="border-b">
+        <div className="studio-width flex h-[59px] items-center justify-between">
+          <div className="flex items-center gap-1 text-muted-foreground">
+            <h1 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground sm:mr-5 sm:border-r sm:pr-7">
+              <img src={motomiLogo} alt="" className="size-8" draggable={false} />
+              Motomi
+            </h1>
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Save project"
+              aria-label="Save project"
+              className="px-2"
+              onClick={handleSaveToFile}
+            >
+              <Save />
+              <span className="hidden sm:inline">Save</span>
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              title="Load project"
+              aria-label="Load project"
+              className="px-2"
+              onClick={() => loadInputRef.current?.click()}
+            >
+              <FolderOpen />
+              <span className="hidden sm:inline">Load</span>
+            </Button>
+            <input
+              ref={loadInputRef}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={handleLoadFromFile}
             />
-            <div className="flex items-center gap-3">
-              <h1 className="sr-only">Motomi</h1>
-              <Button variant="outline" size="sm" className="gap-2" onClick={handleSaveToFile}>
-                <Save className="h-3.5 w-3.5" />
-                Save
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                className="gap-2"
-                onClick={() => loadInputRef.current?.click()}
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-                Load
-              </Button>
-              <input
-                ref={loadInputRef}
-                type="file"
-                accept="application/json,.json"
-                className="hidden"
-                onChange={handleLoadFromFile}
-              />
-            </div>
           </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
+          <div className="flex items-center gap-1 text-muted-foreground sm:gap-4">
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={running ? "Stop streaming" : "Start streaming"}
+              title={running ? "Stop streaming" : "Start streaming"}
               onClick={() => setRunning((r) => !r)}
-              className="group hidden cursor-pointer items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-muted-foreground transition-colors md:flex"
+              className="px-2 text-foreground"
             >
               <span
-                className={`h-1.5 w-1.5 rounded-full ${running ? "bg-success animate-pulse-dot" : "bg-muted-foreground"}`}
+                className={`size-1.5 rounded-full ${running ? "bg-primary" : "bg-muted-foreground"}`}
               />
-              {running ? (
-                <>
-                  <span className="group-hover:hidden">{`Streaming · ${Math.round(runtimeState.fps)}fps`}</span>
-                  <span className="hidden text-destructive group-hover:inline">Stop streaming</span>
-                </>
-              ) : (
-                <>
-                  <span className="group-hover:hidden">Stopped</span>
-                  <span className="hidden text-success group-hover:inline">Start streaming</span>
-                </>
+              {isMobile ? running ? <Square /> : <Play /> : running ? "Streaming" : "Stopped"}
+              {running && (
+                <span className="hidden font-mono font-normal text-muted-foreground sm:inline">
+                  {Math.round(runtimeState.fps)} fps
+                </span>
               )}
-            </button>
+            </Button>
+            <span className="hidden h-4 border-r sm:block" />
             {isMobile ? (
               <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}>
                 <SheetTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-2">
-                    <SettingsIcon className="h-3.5 w-3.5" />
-                    Settings
+                  <Button variant="ghost" size="sm" aria-label="Settings" className="px-2">
+                    <Settings2 />
+                    <span className="hidden sm:inline">Settings</span>
                   </Button>
                 </SheetTrigger>
                 <SheetContent
@@ -465,9 +464,9 @@ function Index() {
             ) : (
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-2">
-                    <SettingsIcon className="h-3.5 w-3.5" />
-                    Settings
+                  <Button variant="ghost" size="sm" aria-label="Settings" className="px-2">
+                    <Settings2 />
+                    <span className="hidden sm:inline">Settings</span>
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent
@@ -483,114 +482,110 @@ function Index() {
         </div>
       </header>
 
-      {/* Main */}
-      <div className="mx-auto flex w-full max-w-[1600px] flex-1 flex-col px-6 py-6 md:min-h-0">
-        <div className="grid gap-6 md:min-h-0 md:flex-1 md:overflow-y-auto md:grid-cols-[1fr_420px] md:grid-rows-[minmax(0,1fr)_auto] md:overflow-visible">
-          {/* Stage */}
-          <div className="order-1 flex min-h-[18rem] flex-col md:col-start-1 md:row-start-1 md:min-h-0">
-            <div className="relative flex min-h-0 flex-1 basis-0 flex-col">
-              <div className="pointer-events-auto absolute right-3 top-3 z-20">
-                <div
-                  className="flex items-center gap-2 rounded-full border border-neutral-200/90 bg-white px-2 py-1 shadow-[0_1px_3px_rgba(0,0,0,0.08)] dark:border-zinc-500/25 dark:bg-zinc-900/80 dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)]"
-                  role="presentation"
+      <div className="studio-width workspace">
+        <section className={stageOnly ? "camera full-stage" : "camera"} aria-label="Camera">
+          <div className="stage-toolbar">
+            <span className="flex items-center gap-2 text-xs">
+              <Video size={16} />
+              Camera
+            </span>
+            <div className="segments" role="group" aria-label="Landmarks">
+              {(["all", "mapped"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  aria-pressed={settings.landmarkView === mode}
+                  onClick={() => setSettings((prev) => ({ ...prev, landmarkView: mode }))}
                 >
-                  <span className="pl-1 font-mono text-[9px] font-semibold uppercase tracking-wide text-neutral-600 dark:text-zinc-300">
-                    Landmarks
-                  </span>
-                  <ToggleGroup
-                    type="single"
-                    value={settings.landmarkView}
-                    onValueChange={(v) => {
-                      if (!v) return;
-                      setSettings((prev) => ({
-                        ...prev,
-                        landmarkView: v as typeof prev.landmarkView,
-                      }));
-                    }}
-                    variant="default"
-                    size="sm"
-                    className="flex w-max max-w-full gap-0 overflow-hidden rounded-full bg-neutral-100/95 p-[3px] dark:bg-zinc-800/95"
-                  >
-                    <ToggleGroupItem
-                      value="all"
-                      className="h-6 min-w-[3.15rem] cursor-pointer !rounded-l-full !rounded-r-none border-0 px-2 text-[9px] font-medium !shadow-none !ring-0 !ring-offset-0 whitespace-nowrap leading-tight transition-colors data-[state=off]:text-neutral-500 data-[state=off]:hover:bg-neutral-200/60 data-[state=off]:hover:text-neutral-800 data-[state=on]:z-[1] data-[state=on]:!rounded-l-full data-[state=on]:!rounded-r-none data-[state=on]:bg-white data-[state=on]:font-semibold data-[state=on]:text-neutral-950 data-[state=on]:!ring-1 data-[state=on]:!ring-neutral-400/90 data-[state=on]:[box-shadow:inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.12)] dark:data-[state=off]:text-zinc-400 dark:data-[state=off]:hover:bg-zinc-700/70 dark:data-[state=off]:hover:text-zinc-200 dark:data-[state=on]:bg-white dark:data-[state=on]:text-zinc-950 dark:data-[state=on]:!ring-white/35 dark:data-[state=on]:[box-shadow:inset_0_1px_0_rgba(255,255,255,0.25),0_1px_4px_rgba(0,0,0,0.4)]"
-                      title="Show every tracked landmark in enabled groups"
-                    >
-                      All
-                    </ToggleGroupItem>
-                    <ToggleGroupItem
-                      value="mapped"
-                      className="h-6 min-w-[4.25rem] shrink-0 cursor-pointer !rounded-l-none !rounded-r-full border-0 px-2.5 text-[9px] font-medium !shadow-none !ring-0 !ring-offset-0 whitespace-nowrap leading-tight transition-colors data-[state=off]:text-neutral-500 data-[state=off]:hover:bg-neutral-200/60 data-[state=off]:hover:text-neutral-800 data-[state=on]:z-[1] data-[state=on]:!rounded-l-none data-[state=on]:!rounded-r-full data-[state=on]:bg-white data-[state=on]:font-semibold data-[state=on]:text-neutral-950 data-[state=on]:!ring-1 data-[state=on]:!ring-neutral-400/90 data-[state=on]:[box-shadow:inset_0_1px_0_rgba(255,255,255,0.9),0_1px_2px_rgba(0,0,0,0.12)] dark:data-[state=off]:text-zinc-400 dark:data-[state=off]:hover:bg-zinc-700/70 dark:data-[state=off]:hover:text-zinc-200 dark:data-[state=on]:bg-white dark:data-[state=on]:text-zinc-950 dark:data-[state=on]:!ring-white/35 dark:data-[state=on]:[box-shadow:inset_0_1px_0_rgba(255,255,255,0.25),0_1px_4px_rgba(0,0,0,0.4)]"
-                      title="Show only landmarks used by active mappings"
-                    >
-                      Mapped
-                    </ToggleGroupItem>
-                  </ToggleGroup>
-                </div>
-              </div>
-              <SkeletonStage
-                groups={activeGroups}
-                highlight={stageHighlights}
-                distanceLinkPairs={distanceLinkPairs}
-                badge={stageBadge}
-                liveLandmarks={runtimeState.landmarks}
-                showWebcam
-                webcamId={settings.webcamId}
-                externalStream={cameraStream}
-                frameWidth={runtimeState.frameWidth}
-                frameHeight={runtimeState.frameHeight}
-                running={running}
-                landmarkView={settings.landmarkView}
-                className="min-h-0 w-full max-w-full flex-1 max-h-full"
+                  {mode === "all" ? "All points" : "Mapped"}
+                </button>
+              ))}
+            </div>
+          </div>
+          <SkeletonStage
+            groups={activeGroups}
+            highlight={stageHighlights}
+            distanceLinkPairs={distanceLinkPairs}
+            badge={stageBadge}
+            liveLandmarks={runtimeState.landmarks}
+            showWebcam
+            webcamId={settings.webcamId}
+            externalStream={cameraStream}
+            frameWidth={runtimeState.frameWidth}
+            frameHeight={runtimeState.frameHeight}
+            running={running}
+            landmarkView={settings.landmarkView}
+            onLandmarkClick={(lm) => {
+              const match = mappings.find(
+                (m) =>
+                  m.active &&
+                  (m.source === lm.id || (m.axis === "distance" && m.distanceTo === lm.id)),
+              );
+              if (match) {
+                expand(match.id);
+                setStageOnly(false);
+              }
+            }}
+            className="h-full min-h-0 max-w-full"
+          />
+          <Button
+            ref={stageButton}
+            variant="ghost"
+            size="icon"
+            aria-label={stageOnly ? "Exit full view" : "Full view"}
+            onClick={() => setStageOnly((v) => !v)}
+            className="absolute right-2 bottom-2 z-10 size-9 bg-black/35 text-white hover:bg-black/70"
+          >
+            {stageOnly ? <Minimize /> : <Maximize />}
+          </Button>
+        </section>
+
+        <aside hidden={stageOnly} className="inspector">
+          <div className="flex items-center justify-between border-b pb-4">
+            <h2 className="flex items-center gap-2.5 font-semibold tracking-tight">
+              Mappings
+              <span className="font-mono text-xs font-normal text-muted-foreground">
+                {mappings.length}
+              </span>
+            </h2>
+            <Button
+              variant="secondary"
+              size="sm"
+              className="gap-1.5 bg-input text-primary shadow-none hover:bg-accent"
+              onClick={addMapping}
+            >
+              <Plus /> Add mapping
+            </Button>
+          </div>
+          <div className="mapping-list">
+            {mappings.map((m) => (
+              <MappingCard
+                key={m.id}
+                mapping={m}
+                open={m.id === expandedId}
+                onExpand={expand}
+                onChange={updateMapping}
+                onDelete={deleteMappingById}
+                onRequestCalibrate={requestCalibrate}
               />
-            </div>
+            ))}
+            {!mappings.length && (
+              <p className="py-6 text-sm text-muted-foreground">
+                Add a mapping to translate motion into MIDI.
+              </p>
+            )}
           </div>
+        </aside>
 
-          {/* Sidebar */}
-          <aside className="order-2 flex min-h-0 flex-col md:col-start-2 md:row-span-2 md:row-start-1 md:h-full md:self-stretch">
-            <div className="flex min-h-0 flex-1 flex-col gap-3">
-              <div className="pr-1">
-                <Button
-                  onClick={addMapping}
-                  className="w-full gap-2 bg-gradient-primary text-primary-foreground hover:opacity-90 shadow-glow"
-                >
-                  <Plus className="h-4 w-4" />
-                  Add mapping
-                </Button>
-              </div>
-
-              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
-                {mappings.map((m, i) => (
-                  <MappingCard
-                    key={m.id}
-                    mapping={m}
-                    index={i}
-                    onChange={updateMapping}
-                    onDelete={deleteMappingById}
-                    onRequestCalibrate={requestCalibrate}
-                  />
-                ))}
-                {mappings.length === 0 && (
-                  <div className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-                    No mappings yet. Add one to start translating motion to MIDI.
-                  </div>
-                )}
-              </div>
-            </div>
-          </aside>
-
-          {/* Live table */}
-          <div className="order-3 md:col-start-1 md:row-start-2">
-            <LiveValueTable
-              rows={runtimeState.liveRows}
-              running={running}
-              mappingNamesById={mappingNamesById}
-              mappingActiveById={mappingActiveById}
-            />
-          </div>
-        </div>
+        <section hidden={stageOnly} className="live-values">
+          <LiveValueTable
+            rows={runtimeState.liveRows}
+            running={running}
+            mappingNamesById={mappingNamesById}
+            mappingActiveById={mappingActiveById}
+            onSelect={expand}
+          />
+        </section>
       </div>
-
       <CalibrationDialog
         open={calibOpen}
         onOpenChange={setCalibOpen}

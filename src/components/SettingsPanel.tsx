@@ -56,7 +56,10 @@ export function SettingsPanel({
       <Section icon={<Camera className="h-3.5 w-3.5" />} title="Webcam Source">
         {webcams.length > 0 ? (
           <Select value={webcamValue} onValueChange={onWebcamChange}>
-            <SelectTrigger className="h-10 bg-input">
+            <SelectTrigger
+              aria-label="Webcam source"
+              className="h-9 bg-input text-[13px] shadow-none"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -68,7 +71,7 @@ export function SettingsPanel({
             </SelectContent>
           </Select>
         ) : (
-          <div className="h-10 rounded-md border border-border bg-input px-3 text-sm text-muted-foreground flex items-center">
+          <div className="h-9 rounded-md border border-border bg-input px-3 text-[13px] text-muted-foreground flex items-center">
             No webcam detected
           </div>
         )}
@@ -78,7 +81,10 @@ export function SettingsPanel({
         {midiOutputs.length > 0 ? (
           <div className="space-y-2">
             <Select value={midiValue} onValueChange={onMidiOutputChange}>
-              <SelectTrigger className="h-10 bg-input">
+              <SelectTrigger
+                aria-label="MIDI output"
+                className="h-9 bg-input text-[13px] shadow-none"
+              >
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -136,23 +142,18 @@ export function SettingsPanel({
             </Accordion>
           </div>
         ) : (
-          <div className="h-10 rounded-md border border-border bg-input px-3 text-sm text-muted-foreground flex items-center">
+          <div className="h-9 rounded-md border border-border bg-input px-3 text-[13px] text-muted-foreground flex items-center">
             No MIDI output detected
           </div>
         )}
       </Section>
 
-      <div className="rounded-xl border border-border bg-card p-4">
-        <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-          Tracking elements
-        </div>
-        <div className="mt-3 space-y-3">
+      <div className="border-t pt-4 first:border-0 first:pt-0">
+        <div className="text-[13px] font-semibold text-foreground">Tracking elements</div>
+        <div className="mt-2 space-y-1">
           {(["face", "hands", "body"] as const).map((k) => (
-            <label
-              key={k}
-              className="flex cursor-pointer items-center justify-between rounded-lg border border-border bg-surface px-3 py-2.5 transition-colors hover:border-border-strong"
-            >
-              <span className="text-sm capitalize text-foreground">{k}</span>
+            <label key={k} className="flex cursor-pointer items-center justify-between py-1.5">
+              <span className="text-[13px] capitalize text-foreground">{k}</span>
               <Switch
                 checked={tracking[k]}
                 onCheckedChange={(v) => setTracking({ ...tracking, [k]: v })}
@@ -162,13 +163,14 @@ export function SettingsPanel({
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4">
+      <div className="border-t pt-4 first:border-0 first:pt-0">
         <div className="flex items-center justify-between">
-          <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-            MIDI channel
-          </div>
+          <div className="text-[13px] font-semibold text-foreground">MIDI channel</div>
           <Select value={String(midiChannel)} onValueChange={(v) => onMidiChannelChange(Number(v))}>
-            <SelectTrigger className="h-9 w-24 bg-input font-mono text-xs">
+            <SelectTrigger
+              aria-label="MIDI channel"
+              className="h-9 w-24 bg-input font-mono text-xs"
+            >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -182,13 +184,11 @@ export function SettingsPanel({
         </div>
       </div>
 
-      <div className="rounded-xl border border-border bg-card p-4 text-xs text-muted-foreground">
-        <div className="font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
-          Status
-        </div>
+      <div className="border-t pt-4 first:border-0 first:pt-0 text-xs text-muted-foreground">
+        <div className="text-[13px] font-semibold text-foreground">Status</div>
         <div className="mt-2 flex items-center gap-2">
           <span
-            className={`h-1.5 w-1.5 rounded-full ${running ? "bg-success animate-pulse-dot" : "bg-muted-foreground"}`}
+            className={`h-1.5 w-1.5 rounded-full ${running ? "bg-success" : "bg-muted-foreground"}`}
           />
           <span>
             {running ? "Tracking on" : "Stopped"} · MIDI{" "}
@@ -211,8 +211,8 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="mb-2 flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.2em] text-muted-foreground">
+    <div className="border-t pt-4 first:border-0 first:pt-0">
+      <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold text-foreground">
         {icon}
         {title}
       </div>

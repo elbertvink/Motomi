@@ -193,7 +193,7 @@ function SkeletonStageInner({
     frameWidth > 0 && frameHeight > 0 ? { aspectRatio: `${frameWidth}/${frameHeight}` } : undefined;
 
   // Mirror the badge x as well.
-  const mirroredBadge = badge ? { ...badge, x: 1 - badge.x } : null;
+  const mirroredBadge = useMemo(() => (badge ? { ...badge, x: 1 - badge.x } : null), [badge]);
   const mediaAspect = frameWidth > 0 && frameHeight > 0 ? frameWidth / frameHeight : 16 / 10;
   const badgeStyle = useMemo(() => {
     if (!mirroredBadge) return null;
@@ -230,9 +230,8 @@ function SkeletonStageInner({
     <div
       ref={containerRef}
       className={cn(
-        "relative w-full overflow-hidden rounded-2xl border border-border-strong bg-gradient-surface scanlines",
+        "relative w-full overflow-hidden rounded-xl bg-[#0e1011]",
         !containerStyle && "aspect-[16/10]",
-        "shadow-elegant",
         className,
       )}
       style={containerStyle}
@@ -252,14 +251,31 @@ function SkeletonStageInner({
         />
       )}
 
-      <div className="absolute bottom-3 left-4 z-10 font-mono text-[10px] uppercase tracking-[0.18em] text-white [text-shadow:0_1px_2px_rgba(0,0,0,0.85),0_0_10px_rgba(0,0,0,0.4)]">
-        TRACKING · {trackingCount} landmarks
+      <div className="absolute bottom-3 left-3 z-10 max-w-[calc(100%-4rem)] flex items-center gap-2 rounded-md bg-black/45 px-2 py-1 text-xs text-white">
+        <span
+          className={cn(
+            "size-1.5 rounded-full",
+            trackingCount && running ? "bg-primary" : "bg-muted-foreground",
+          )}
+        />
+        {running && badge && (
+          <span className="compact-reading">
+            <span className="truncate">{badge.label}</span>
+            <span className="shrink-0 font-mono text-[11px]">{badge.sublabel}</span>
+          </span>
+        )}
+        <span className="point-count">{running ? `${trackingCount} landmarks` : "Stopped"}</span>
       </div>
+      {!running && (
+        <div className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">
+          Streaming stopped
+        </div>
+      )}
 
       <svg
         viewBox={`0 0 100 ${svgAspect}`}
         preserveAspectRatio="xMidYMid meet"
-        className="absolute inset-0 h-full w-full"
+        className={cn("absolute inset-0 h-full w-full", !running && "hidden")}
       >
         {/* bones */}
         {SKELETON_BONES.map(([a, b], i) => {
@@ -273,8 +289,9 @@ function SkeletonStageInner({
               y1={la.y * svgAspect}
               x2={lb.x * 100}
               y2={lb.y * svgAspect}
-              className="stroke-foreground/35"
-              strokeWidth="0.45"
+              className="stroke-white/55"
+              vectorEffect="non-scaling-stroke"
+              strokeWidth="1.4"
               strokeLinecap="round"
             />
           );
@@ -292,7 +309,9 @@ function SkeletonStageInner({
               x2={lb.x * 100}
               y2={lb.y * svgAspect}
               className="stroke-primary/70"
-              strokeWidth="0.55"
+              strokeWidth="1.5"
+              strokeDasharray="5 4"
+              vectorEffect="non-scaling-stroke"
               strokeLinecap="round"
             />
           );
@@ -309,34 +328,30 @@ function SkeletonStageInner({
             <g
               key={l.id}
               onClick={() => onLandmarkClick?.(l)}
-              className={cn(hoverable && "cursor-pointer")}
+              className={cn((hoverable || (isHighlight && onLandmarkClick)) && "cursor-pointer")}
             >
               {isHighlight && (
-                <circle cx={cx} cy={cy} r="2.2" className="fill-primary/25">
-                  <animate
-                    attributeName="r"
-                    values="2.0;2.9;2.0"
-                    dur="1.6s"
-                    repeatCount="indefinite"
-                  />
-                  <animate
-                    attributeName="opacity"
-                    values="0.9;0.45;0.9"
-                    dur="1.6s"
-                    repeatCount="indefinite"
-                  />
-                </circle>
+                <circle
+                  cx={cx}
+                  cy={cy}
+                  r="1.25"
+                  className="fill-black/35 stroke-primary"
+                  strokeWidth="1.4"
+                  vectorEffect="non-scaling-stroke"
+                />
               )}
               <circle
                 cx={cx}
                 cy={cy}
-                r={isHighlight ? 1.1 : 0.85}
+                r={isHighlight ? 0.55 : 0.32}
                 className={cn(
-                  "transition-colors",
-                  isHighlight ? "fill-primary" : "fill-foreground/70",
+                  isHighlight ? "fill-primary" : "fill-white",
                   hoverable && "hover:fill-primary",
                 )}
               />
+              {(isHighlight || hoverable) && onLandmarkClick && (
+                <circle cx={cx} cy={cy} r="1.7" fill="transparent" />
+              )}
               {showLabels && (
                 <text
                   x={cx + 1.5}
@@ -352,15 +367,22 @@ function SkeletonStageInner({
         })}
       </svg>
 
-      {mirroredBadge && (
+      {running && mirroredBadge && (
         <div
-          className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-[130%] rounded-md border border-primary/40 bg-background/90 px-2 py-1 font-mono text-[10px] text-primary"
-          style={badgeStyle ?? undefined}
+          className={cn("point-label", mirroredBadge.x > 0.5 && "point-left")}
+          style={{
+            left: badgeStyle?.left,
+            top: `clamp(70px, ${badgeStyle?.top ?? "50%"}, calc(100% - 66px))`,
+          }}
         >
-          <div className="font-semibold">{mirroredBadge.label}</div>
-          {mirroredBadge.sublabel && (
-            <div className="text-foreground/70">{mirroredBadge.sublabel}</div>
-          )}
+          <div className="min-w-0 rounded-md bg-black/80 px-2.5 py-1.5 text-xs text-primary">
+            <div className="truncate font-semibold">{mirroredBadge.label}</div>
+            {mirroredBadge.sublabel && (
+              <div className="mt-0.5 font-mono text-[11px] text-white">
+                {mirroredBadge.sublabel}
+              </div>
+            )}
+          </div>
         </div>
       )}
 

@@ -87,7 +87,7 @@ function RootComponent() {
     <>
       <WorkerRuntimeRoot />
       <Outlet />
-      <Toaster />
+      <Toaster position="top-center" />
     </>
   );
 }

@@ -85,7 +85,7 @@ export function CalibrationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl">
+      <DialogContent className="max-h-[94svh] max-w-3xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>
             {calibrationBound && valueAxis
@@ -114,8 +114,8 @@ export function CalibrationDialog({
           externalStream={cameraStream}
           webcamId={webcamId}
           overlayText={
-            <div className="rounded-lg border border-border bg-background/85 px-4 py-3 text-center shadow-elegant">
-              <div className="font-mono text-[11px] uppercase tracking-[0.2em] text-primary">
+            <div className="rounded-lg border border-border bg-background/85 px-4 py-3 text-center">
+              <div className="text-xs font-medium text-primary">
                 {readyToSet ? "Value captured" : "Capturing in"}
               </div>
               <div className="mt-1 font-mono text-4xl font-semibold text-foreground">
@@ -128,7 +128,7 @@ export function CalibrationDialog({
           }
         />
 
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="font-mono text-xs text-muted-foreground">
             Current reading: <span className="text-primary">{displayValue.toFixed(3)}</span>
           </div>
